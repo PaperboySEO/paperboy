@@ -89,7 +89,7 @@ export function htmlToMarkdown(html: string, baseUrl: string, opts: { whole?: bo
   };
   // Square brackets in page text would read as link syntax to the sentence splitter, so they become round ones.
   const addText = (t: string): void => {
-    buf += decodeEntities(t).replace(/\[/g, '(').replace(/\]/g, ')');
+    buf += decodeEntities(t).replace(/\[(?:note\s)?\d{1,3}\]/g, '').replace(/\[/g, '(').replace(/\]/g, ')');
   };
 
   let i = 0;

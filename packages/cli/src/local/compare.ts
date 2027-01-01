@@ -41,6 +41,7 @@ export class SourceIndex {
   private readonly post = new Map<string, number[]>();
   private readonly nums: Num[][] = [];
   private readonly pool: Num[] = [];
+  private readonly byValue = new Map<number, number[]>();
 
   constructor(readonly url: string, text: string) {
     for (const block of text.split(/\n+/)) {
@@ -57,7 +58,7 @@ export class SourceIndex {
           }
           const { numbers } = extractNumbers(piece);
           this.nums.push(numbers);
-          this.pool.push(...numbers);
+          for (const x of numbers) { this.pool.push(x); const l = this.byValue.get(x.value); if (l) l.push(id); else this.byValue.set(x.value, [id]); }
         }
       }
     }
@@ -69,12 +70,15 @@ export class SourceIndex {
     const counts = new Map<number, number>();
     for (const w of want) for (const id of this.post.get(w) ?? []) counts.set(id, (counts.get(id) ?? 0) + 1);
     // The closest sentence: most shared words, then the one that also carries the claim's numbers.
-    const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const cand = new Set<number>([...counts.entries()].sort((x, y) => y[1] - x[1]).slice(0, 6).map((e) => e[0]));
+    for (const n of numbers) for (const id of (this.byValue.get(n.value) ?? []).slice(0, 200)) cand.add(id);
     let best = -1;
     let bestScore = -1;
-    for (const [id, c] of top) {
+    for (const id of cand) {
       const pool = this.nums[id] as Num[];
-      const score = c + numbers.filter((n) => numberIn(n, pool)).length * 0.5;
+      const c = counts.get(id) ?? 0;
+      if (c === 0) continue;
+      const score = c + numbers.filter((n) => numberIn(n, pool)).length * 1.5;
       if (score > bestScore) { bestScore = score; best = id; }
     }
     const lo = Math.max(0, best - 1);

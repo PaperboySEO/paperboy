@@ -1,6 +1,6 @@
 # @paperboyseo/cli
 
-The command line for [Paperboy](https://paperboyseo.com), the open-source growth engine. Paperboy reads your Google Search Console data, picks topics worth writing, writes and fact-checks articles, publishes them and measures the result. This CLI drives all of that from your terminal or from CI.
+The command line for [Paperboy](https://paperboyseo.com), the open-source growth engine. Paperboy reads your Google Search Console data, picks topics worth writing, writes articles and checks them against their sources, publishes them and measures the result. This CLI drives all of that from your terminal or from CI.
 
 - Zero runtime dependencies, Node 22 or newer. `npx @paperboyseo/cli check draft.md` works with no account and no key.
 - Works against the hosted service (`https://paperboyseo.com`) or your own self-hosted instance.
@@ -74,30 +74,56 @@ Starts an article job. `--topic` takes a topic id from `paperboy topics`, or fre
 ### check
 
 ```sh
-paperboy check <url|file.md> [--json] [--banned banned.txt] [--local] [--sources sources.txt]
+paperboy check <url|file.md> [--json] [--banned banned.txt] [--hosted [--sources sources.txt]]
 ```
 
-Checks every claim that carries a link in a live URL or a local markdown file, and ends in PASS or HOLD.
+For each sentence that links to a page, `check` looks for the sentence and its numbers in the page it links to, and shows you the closest source sentence. It does not judge meaning. It ends in NOTHING FLAGGED or HOLD.
 
-**Not signed in (no account, no key, no server).** The check runs on your machine. It fetches the page if you gave a URL, pulls out the sentences that link somewhere, fetches each linked source and runs the open rule checks from `packages/engine/src/lib/quality`: a number in a cited sentence must appear in the text it links, the rule judge compares the sentence's key words with the best passages of the source, and banned claims are matched. Each sentence is reported as VERIFIED, MISMATCH or COULD NOT READ SOURCE (plus WEAK MATCH when the wording only partly overlaps the source, NUMBER WITHOUT SOURCE and BANNED CLAIM). A source that cannot be fetched is never counted as verified. PASS needs every linked sentence verified and nothing else blocking; a draft with no links at all is a HOLD, because nothing was checked.
+**Local, the default (no account, no key, no server).** It runs on your machine, also when an API key is saved. It fetches the page if you gave a URL, fetches each linked source and compares. Each linked sentence is reported as:
 
-```sh
-npx @paperboyseo/cli check draft.md
+- `FOUND IN SOURCE`: its key words and every number are in the closest passage. Under it, `source says: "..."` shows the closest source sentence so you can compare the two.
+- `NOT IN SOURCE`: a number, a date or most of the key words are not in the page.
+- `CHECK BY HAND`: it could not settle it: a number is on the page but not next to matching words, only part of the wording matches, the sentence has too few meaningful words to compare, or only one side has a negation (not, never, no, none, cannot, n't, without).
+- `COULD NOT READ SOURCE`: the page could not be fetched or has no readable text (404, 500, a PDF, a login page).
+- `NOT CHECKED`: the line was longer than 5,000 characters, so it was not read.
+
+Every number in a linked sentence is checked: digits (1 and up, years too), spelled-out numbers (`seven`, `twenty thousand`), percentages, money and cents, and `1.5K` against `1,500`. List markers and labels such as `step 3` are ignored, and so is `one` in `one of the`. A number must stand in the closest source passage (the best matching sentence or its direct neighbour), not elsewhere on the page. Percent must be percent. A sentence with a number and no link of its own, in a paragraph whose link stands on another sentence, is printed and checked against that link. NUMBER WITHOUT SOURCE and BANNED CLAIM are reported as before. `NOTHING FLAGGED` needs every linked sentence FOUND IN SOURCE and nothing else blocking; a draft with no links is a HOLD, because nothing was compared.
+
+`FOUND IN SOURCE` does not mean the source says the same thing: a source can share the words and still disagree, so read the two sentences side by side. It cannot read pages that need JavaScript or a login. Only inline links `[text](url)` (with at most one level of parentheses in the address), reference links, `<autolinks>` and bare URLs count as links; images are not citations and fenced code is skipped. `--banned` is a text file of claims you never want made, one per line. `--sources` is only used with `--hosted`. `--local` is accepted and does nothing, because local is the default.
+
+Real output:
+
+```text
+Paperboy check (local, no model): draft.md
+Read 1 of 1 linked source.
+
+  FOUND IN SOURCE       Mount Everest is 8,848 m above sea level, according to Wikipedia.
+                         source says: "...(6,384.4 km or 3,967.1 mi) than that of Everest (6,382.3 km, 3,965.8 mi), because the Earth bulges at the equator.(50) This is despite Chimborazo having a peak of 6,268 m..."
+                         source: https://en.wikipedia.org/wiki/Mount_Everest
+  NOT IN SOURCE         The mountain is about 9,100 m tall, says the same article.
+                         source says: "By the same measure of base to summit, Denali (also called Mount McKinley) in Alaska is taller than Everest as well.(note 6) Despite its height above sea level of only 6,..."
+                         9,100 m does not appear in the linked source. The source shares only part of the wording (50 percent of the key words). | source: https://en.wikipedia.org/wiki/Mount_Everest
+
+HOLD: 1 of 2 linked sentences were found in their source. The rest need a look.
+FOUND IN SOURCE means the words and numbers are there. It does not mean the source says the same thing.
+
+This check runs on your machine with no model and no account. It looks for each linked sentence and its numbers
+in the page it links to, and shows you the closest source sentence. It does not judge meaning: a source can share
+the words and still disagree, so read the two side by side. It cannot read pages that need JavaScript or a login.
+The full check, and the writing: https://paperboyseo.com/?utm_source=cli
 ```
-
-It is the rule check without a model. It cannot judge meaning or tone, so a source can share the words and still disagree, and it cannot read pages that need JavaScript or a login. `--banned` is a text file of claims you never want made, one per line. `--sources` is only used by the signed-in check and is ignored here. `--local` forces this local check even when you are signed in.
 
 Fetching is careful: http and https only, no private, loopback or link-local addresses (checked on the address, after DNS, at connect time and after every redirect), at most 5 redirects, 3 MB per page, 15 seconds per request, at most 20 sources per run, user agent `paperboy-cli`. Printed text has control characters escaped.
 
-**Signed in** (`paperboy connect`, `--api-key` or `PAPERBOY_API_KEY`). The check runs on the server you connected to, through `POST /api/v1/fact-check`, which your self-hosted server provides. `--sources` is a text file with one extra source URL per line (blank lines and lines starting with `#` are ignored). The hosted service exposes its check as `/api/v1/check` instead, so point a signed-in `check` at your own server, or run it without a key.
+**Hosted, only with `--hosted`.** The draft is sent to the server you connected to (the command prints `Sending this draft to <base url>` first), through `POST /api/v1/fact-check`, which your self-hosted server provides. It needs an API key (`paperboy connect`, `--api-key` or `PAPERBOY_API_KEY`). `--sources` is a text file with one extra source URL per line (blank lines and lines starting with `#` are ignored). The hosted service exposes its check as `/api/v1/check` instead, so point `--hosted` at your own server.
 
-Exit codes: 0 PASS, 1 HOLD (or a failed check), 2 error (missing file, unreadable page, bad usage). With `--json` one object is printed, for example:
+Exit codes: 0 NOTHING FLAGGED, 1 HOLD (or a failed hosted check), 2 error (missing file, unreadable page, bad usage). With `--json` one object is printed, for example:
 
 ```json
-{"ok":true,"command":"check","data":{"mode":"local","model_used":false,"verdict":"HOLD","pass":false,"claims_total":2,"claims_verified":1,"checks":[{"claim":"...","status":"verified","source":"https://..."}],"sources":[{"url":"https://...","read":true}],"note":"..."}}
+{"ok":true,"command":"check","data":{"mode":"local","model_used":false,"verdict":"HOLD","pass":false,"claims_total":2,"claims_found":1,"checks":[{"claim":"...","status":"found","source":"https://...","closest_source_sentence":"..."}],"sources":[{"url":"https://...","read":true}],"note":"..."}}
 ```
 
-Statuses in local mode: `verified`, `mismatch`, `could_not_read`, `weak_match`, `no_source`, `banned_claim`, `unlinked`. In CI:
+Statuses in local mode: `found`, `not_in_source`, `check_by_hand`, `could_not_read`, `not_checked`, `no_source`, `banned_claim`, `unlinked`. In CI:
 
 ```sh
 paperboy check docs/launch-post.md || exit 1
@@ -163,7 +189,7 @@ Failure:
 
 | Code | Meaning |
 | ---- | ------- |
-| 0 | Success (for `check`: PASS) |
+| 0 | Success (for `check`: NOTHING FLAGGED) |
 | 1 | `check` did not pass (HOLD), or `publish` did not publish |
 | 2 | Error: bad usage, network or API error, job failure |
 
