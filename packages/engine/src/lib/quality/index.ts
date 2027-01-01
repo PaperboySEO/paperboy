@@ -14,7 +14,7 @@ import { assembleVerdict, citationIssues, citationItems, PASS_SCORE, ruleChecks 
 import type { Issue, Judge, QualityInput, Verdict } from "./types";
 
 export type { CheckResult, Editorial, Issue, Judge, QualityInput, QualitySource, Verdict } from "./types";
-export { sentences, numberInText, findNumbers, bestPassages } from "./text";
+export { sentences, numberInText, findNumbers, bestPassages, isDateClaim } from "./text";
 export { PASS_SCORE, ruleChecks } from "./rules";
 
 // ---------- judge checks (generic prompts; the hosted verifier is tuned further) ----------

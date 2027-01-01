@@ -223,6 +223,116 @@ describe('local check (no account)', () => {
   });
 });
 
+describe('local check: calendar dates', () => {
+  const SUMMIT = 'https://news.example.org/summit';
+  const summit = (when: string) => page(`The annual summit takes place ${when} in Lisbon, and the organisers confirmed the programme this week for all the teams attending.`);
+  const sentence = (when: string) => `The annual summit takes place ${when} in Lisbon, according to [the organisers](${SUMMIT}).`;
+  const run = async (name: string, claim: string, source: string) => {
+    const s = site({ [SUMMIT]: summit(source) });
+    const f = draft(name, `# Summit\n\n${claim}\n`);
+    return cli(['check', f], { fetch: s.fetch, env: {} });
+  };
+
+  it('verifies a date the source carries, whatever form each side uses', async () => {
+    const claims = ['on October 25', 'on Oct. 25', 'on 25 October', 'on October 25th', 'on October 25, 2026', 'on 2026-10-25', 'on 10/25/2026'];
+    const sources = ['on October 25, 2026', 'on Oct 25, 2026', 'on 25 October 2026', 'on the 25th of October 2026', 'on 2026-10-25', 'on 10/25/2026'];
+    let n = 0;
+    for (const c of claims) {
+      for (const so of sources) {
+        const r = await run(`d${n++}.md`, sentence(c), so);
+        expect(r.code, `${c} vs ${so}\n${r.stdout}`).toBe(0);
+        expect(r.stdout).toContain('VERIFIED');
+        expect(r.stdout).toContain('PASS: 1 of 1 linked sentence verified');
+        expect(r.stdout).not.toMatch(/does not appear/);
+      }
+    }
+  });
+
+  it('reports a date the source does not carry as a date, never as verified', async () => {
+    for (const [i, c] of ['on October 25', 'on Oct. 25', 'on 25 October', 'on October 25, 2026', 'on 2026-10-25', 'on 10/25/2026'].entries()) {
+      const r = await run(`absent${i}.md`, sentence(c), 'on November 3, 2026');
+      expect(r.code, r.stdout).toBe(1);
+      expect(r.stdout).toContain('MISMATCH');
+      expect(r.stdout).toMatch(/The date .+ does not appear in the linked source/);
+      expect(r.stdout).not.toContain('VERIFIED');
+      expect(r.stdout).toContain('HOLD: 0 of 1 linked sentence verified');
+    }
+    const r = await run('year.md', sentence('on October 25, 2026'), 'on October 25, 2025');
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain('The date October 25, 2026 does not appear in the linked source.');
+  });
+
+  it('does not report the day of a date as a number', async () => {
+    const r = await run('nonum.md', sentence('on October 25'), 'on November 3, 2026');
+    expect(r.stdout).toContain('The date October 25 does not appear');
+    expect(r.stdout).not.toMatch(/(?<!October )25 does not appear/);
+    const j = (await cli(['check', draft('nonum2.md', `# Summit\n\n${sentence('on October 25')}\n`), '--json'], { fetch: site({ [SUMMIT]: summit('on 25 October 2026') }).fetch, env: {} })).json().data;
+    expect(j.checks).toHaveLength(1);
+    expect(j.checks[0].status).toBe('verified');
+  });
+
+  it('checks a date range as one range', async () => {
+    const ok = await run('range-ok.md', sentence('on October 25-27'), 'from October 25\u201327, 2026');
+    expect(ok.code, ok.stdout).toBe(0);
+    expect(ok.stdout).toContain('VERIFIED');
+    const ok2 = await run('range-ok2.md', sentence('from 25 October to 27 October'), 'October 25-27');
+    expect(ok2.code, ok2.stdout).toBe(0);
+    const wrong = await run('range-bad.md', sentence('on October 25-27'), 'from October 25 to 28, 2026');
+    expect(wrong.code).toBe(1);
+    expect(wrong.stdout).toContain('The date October 25-27 does not appear in the linked source.');
+    expect(wrong.stdout).not.toContain('VERIFIED');
+  });
+
+  it('still catches a wrong number in a sentence that also has a date', async () => {
+    const r = await run('both.md', `Some 500 people came on October 25, 2026, according to [the organisers](${SUMMIT}).`, 'on 25 October 2026, when 40 people came');
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain('500 does not appear in the linked source.');
+    expect(r.stdout).not.toContain('VERIFIED');
+  });
+
+  it('keeps a number after a month name as a number: a percentage, a count', async () => {
+    const src = 'The survey found that about 30 percent of the users left the service during the spring months, and 12 percent stayed.';
+    const cases: [string, string][] = [
+      ['In May 25 percent of users left the service, according to', '25 percent does not appear in the linked source.'],
+      ['In March 40 employees left the service, according to', '40 does not appear in the linked source.'],
+      ['In May 25 people left the service, according to', '25 does not appear in the linked source.'],
+    ];
+    for (const [i, [text, expected]] of cases.entries()) {
+      const s = site({ [SUMMIT]: page(src) });
+      const f = draft(`num${i}.md`, `# Survey\n\n${text} [the survey](${SUMMIT}).\n`);
+      const r = await cli(['check', f], { fetch: s.fetch, env: {} });
+      expect(r.code, r.stdout).toBe(1);
+      expect(r.stdout, text).toContain('MISMATCH');
+      expect(r.stdout, text).toContain(expected);
+      expect(r.stdout).not.toContain('VERIFIED');
+    }
+    const ok = site({ [SUMMIT]: page('The survey found that 25 percent of the users left the service in May, and 12 percent stayed with the company.') });
+    const r = await cli(['check', draft('pct-ok.md', `# Survey\n\nIn May 25 percent of the users left the service, according to [the survey](${SUMMIT}).\n`)], { fetch: ok.fetch, env: {} });
+    expect(r.code, r.stdout).toBe(0);
+    expect(r.stdout).toContain('VERIFIED');
+  });
+
+  it('does not let the day of a date in the source stand in for a percentage', async () => {
+    const r = await run('daypct.md', `In May 25 percent of the teams attend the annual summit in Lisbon, according to [the organisers](${SUMMIT}).`, 'on 25 October 2026');
+    expect(r.code, r.stdout).toBe(1);
+    expect(r.stdout).toContain('25 percent does not appear in the linked source.');
+    expect(r.stdout).not.toContain('VERIFIED');
+  });
+
+  it('shows a date with no link as a note that is not a check', async () => {
+    const s = site({ [POST]: GOOD });
+    const f = draft('unlinked-date.md', `# Reply times\n\nUpdated October 5, 2026 after the support summit in Lisbon.\n\nMedian first reply time fell to 4 hours in 2026 across the teams surveyed, according to [the report](${POST}).\n`);
+    const r = await cli(['check', f, '--json'], { fetch: s.fetch, env: {} });
+    const j = r.json().data;
+    const note = j.checks.find((c: { claim: string }) => c.claim.startsWith('Updated'));
+    expect(note.status).toBe('unlinked');
+    expect(note.note).toBe('The date October 5, 2026 has no source link.');
+    expect(j.claims_total).toBe(1);
+    expect(j.claims_verified).toBe(1);
+  });
+});
+
+
 describe('safe fetching', () => {
   it('enforces the 3 MB limit, with and without a content-length header', async () => {
     const big = new Uint8Array(MAX_BYTES + 10).fill(97);

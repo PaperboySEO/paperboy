@@ -2,7 +2,7 @@
 // The rule-based half of the open fact check, with no model, no zod and no network: number-in-source checks, links to
 // unread sources, banned claims, house style, plus the helpers that turn judge answers into issues and a verdict.
 // Kept free of runtime dependencies so the CLI can bundle it (see packages/cli). index.ts re-exports all of it.
-import { CALC, HYPE, hostOf, numberInText, sameUrl, bestPassages, type Sentence } from "./text";
+import { CALC, HYPE, hostOf, isDateClaim, numberInText, sameUrl, bestPassages, type Sentence } from "./text";
 import type { CheckResult, Editorial, Issue, QualityInput, QualitySource, Verdict } from "./types";
 
 export const PASS_SCORE = 70;
@@ -68,12 +68,31 @@ export function ruleChecks(input: QualityInput, list: Sentence[]) {
       } else if (!knownLinks.length && s.numbers.every((n) => verified.has(normNum(n)))) {
         // already cited or calculated elsewhere in the article
       } else if (!knownLinks.length) {
-        if (!s.isOpinion) stats.push({ quote: clip(s.text), problem: `The number${s.numbers.length > 1 ? "s" : ""} ${s.numbers.join(", ")} ${s.numbers.length > 1 ? "have" : "has"} no source link.`, fix: "If you calculated it, write the arithmetic in the sentence (\"$1,500 divided by $53 a month is about 29 months\"). Otherwise link the source that gives this number, label it as an example, or remove it.", severity: "block" });
+        if (!s.isOpinion) {
+          const bare = s.numbers.filter((n) => !isDateClaim(n));
+          const dates = s.numbers.filter(isDateClaim);
+          if (bare.length) stats.push({ quote: clip(s.text), problem: `The number${bare.length > 1 ? "s" : ""} ${bare.join(", ")} ${bare.length > 1 ? "have" : "has"} no source link.`, fix: "If you calculated it, write the arithmetic in the sentence (\"$1,500 divided by $53 a month is about 29 months\"). Otherwise link the source that gives this number, label it as an example, or remove it.", severity: "block" });
+          // A date with no link is a note, not a block ("Updated October 5, 2026"), but it is never shown as checked.
+          if (dates.length) unsourced.push({ quote: clip(s.text), problem: `The date${dates.length > 1 ? "s" : ""} ${dates.join(", ")} ${dates.length > 1 ? "have" : "has"} no source link.`, fix: "Link the source that gives this date, or remove it.", severity: "warn" });
+        }
       } else {
         const text = knownLinks.map((u) => findSource(u, input.sources)!.text).join("\n");
         const missing = s.numbers.filter((n) => !numberInText(n, text));
+        const missingDates = missing.filter(isDateClaim);
+        const missingNums = missing.filter((n) => !isDateClaim(n));
         if (missing.length)
-          stats.push({ quote: clip(s.text), problem: `${missing.join(", ")} does not appear in the linked source.`, fix: "Use the figure exactly as the source gives it. If you calculated it from the source, write the arithmetic in the sentence. Otherwise remove it.", severity: "block", sourceUrl: knownLinks[0] });
+          stats.push({
+            quote: clip(s.text),
+            problem: [
+              missingNums.length ? `${missingNums.join(", ")} does not appear in the linked source.` : "",
+              missingDates.length ? `The date ${missingDates.join(", ")} does not appear in the linked source.` : "",
+            ].filter(Boolean).join(" "),
+            fix: missingNums.length
+              ? "Use the figure exactly as the source gives it. If you calculated it from the source, write the arithmetic in the sentence. Otherwise remove it."
+              : "Use the date as the source gives it (any usual form is accepted, such as October 25, 25 October or 2026-10-25), link a source that gives this date, or remove it.",
+            severity: "block",
+            sourceUrl: knownLinks[0],
+          });
       }
     } else if (s.factSignal && !ext.length && !s.isExample && !s.isOpinion && s.links.length === 0) {
       unsourced.push({ quote: clip(s.text), problem: "Reads as a factual claim but has no source link.", fix: "Add a link to the source, or rephrase it as an opinion and say so.", severity: "warn" });

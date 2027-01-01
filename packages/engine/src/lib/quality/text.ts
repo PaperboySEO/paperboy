@@ -1,6 +1,10 @@
 // Rule-based helpers: split an article into sentences with their links, find numbers, and look numbers and passages
 // up in saved source text. Pure functions, unit tested in tests/quality.test.ts.
 
+import { dateInText, extractDates, parseDateClaim } from "./dates";
+
+export { isDateClaim } from "./dates";
+
 export type Sentence = {
   text: string; // plain text, links reduced to their anchor text
   raw: string; // original Markdown
@@ -26,13 +30,19 @@ export const CALC = /\b(times|plus|minus|equals|multiplied by|divided by|works o
 export const OPINION = /\b(my (arithmetic|math|calculation|estimate)|not a sourced (fact|number|figure)|i think|i'd|i would|in my (view|opinion|experience)|my (take|view|judgment|opinion)|our (take|view|opinion)|we think|we'd|opinion|not a sourced fact|rule of thumb|i suggest|i recommend|we recommend|my advice|advice,? not)\b/i;
 const FACT_WORDS = /\b(study|studies|survey|research|report(ed|s)?|according to|data (from|shows)|percent|statistic|average|median|law|regulation|requires?|required|official|announced|launched|founded|costs?|priced at|fee of|rate of|million|billion)\b/i;
 
-/** Numbers worth checking: percentages, money, decimals, numbers with thousands separators, and numbers of 2+ digits. */
+/**
+ * Numbers worth checking: percentages, money, decimals, numbers with thousands separators, and numbers of 2+ digits.
+ * A calendar date ("October 25, 2026", "25 Oct", "2026-10-25", "October 25-27") is one claim, kept whole, so its day and
+ * year are never counted as separate numbers. Use isDateClaim to tell a date claim from a number claim.
+ */
 export function findNumbers(s: string): string[] {
   const out: string[] = [];
   // A formula ("B x C / 60", "hours = minutes / 60") is arithmetic, not a claim.
   if (/[A-Za-z0-9)]\s+[x×*\/]\s+[A-Za-z0-9(]|\s=\s/.test(s) && !/[$€£%]/.test(s)) return out;
+  const { dates, rest } = extractDates(s);
+  const found: { index: number; value: string }[] = dates.map((d) => ({ index: d.index, value: d.text }));
   const re = /(?<![\w.])(\$|€|£)?\d{1,3}(?:,\d{3})+(?:\.\d+)?%?|(?<![\w.])(\$|€|£)?\d+(?:\.\d+)?\s?(?:%|percent\b|per cent\b)?/gi;
-  for (const m of s.matchAll(re)) {
+  for (const m of rest.matchAll(re)) {
     const v = m[0].trim();
     const digits = v.replace(/[^\d]/g, "");
     const special = /[%$€£.,]|percent/i.test(v);
@@ -40,8 +50,9 @@ export function findNumbers(s: string): string[] {
     if (/^\$?0(\.0+)?$/.test(v.replace(/[,\s]/g, ""))) continue; // "$0"
     if (/^(19|20)\d\d$/.test(v)) continue; // a year on its own ("in 2026") is a date, not a statistic
     if (!special && ["24", "52", "60", "100", "365", "1000"].includes(digits)) continue; // unit constants (hours, weeks, minutes)
-    out.push(v);
+    found.push({ index: m.index!, value: v });
   }
+  for (const f of found.sort((a, b) => a.index - b.index)) out.push(f.value);
   return out;
 }
 
@@ -53,9 +64,19 @@ const norm = (s: string) =>
     .replace(/[“”]/g, '"')
     .replace(/\s+/g, " ");
 
+let lastSource = "";
+let lastWithout = "";
+function withoutDates(text: string): string {
+  if (text !== lastSource) { lastSource = text; lastWithout = extractDates(text).rest; }
+  return lastWithout;
+}
+
 /** Is this number present in the source text, allowing for formatting differences (1,200 vs 1200, 45% vs 45 percent). */
 export function numberInText(num: string, sourceText: string): boolean {
-  const text = norm(sourceText);
+  const date = parseDateClaim(num);
+  if (date) return dateInText(date, sourceText);
+  // The day or month number inside a date in the source ("25 October 2026") is not evidence for a figure ("25 percent").
+  const text = norm(withoutDates(sourceText));
   const core = num.replace(/[$€£\s]/g, "").replace(/,/g, "").replace(/percent|per cent/i, "%").toLowerCase();
   const isPct = core.endsWith("%");
   const value = core.replace(/%$/, "");
@@ -70,6 +91,9 @@ export function numberInText(num: string, sourceText: string): boolean {
   if (isPct) return new RegExp(`(?<![\\d.])${esc}\\s?(%|percent|per cent|percentage)`).test(text) || bounded.test(text);
   return true;
 }
+
+// A sentence ends at . ! or ? and a space before a capital letter or digit, except after an abbreviated month ("Oct. 25").
+const SENTENCE_END = /(?<=[.!?])(?:\s+(?=[A-Z"(\[])|(?<!\b(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.)\s+(?=\d))/;
 
 /** Splits Markdown into sentences, tracking which links each sentence carries and which H2 section it sits in. */
 export function sentences(md: string): Sentence[] {
@@ -94,7 +118,7 @@ export function sentences(md: string): Sentence[] {
     for (const cell of cells) {
       if (cells.length === 1) para++;
       // Split on sentence ends that are not inside a link or a decimal number.
-      const parts = cell.replace(LINK, (m) => m.replace(/\./g, "\u0000")).split(/(?<=[.!?])\s+(?=[A-Z0-9"(\[])/);
+      const parts = cell.replace(LINK, (m) => m.replace(/\./g, "\u0000")).split(SENTENCE_END);
       for (let p of parts) {
         p = p.replace(/\u0000/g, ".");
         const links = [...p.matchAll(LINK)].map((m) => m[2]!);

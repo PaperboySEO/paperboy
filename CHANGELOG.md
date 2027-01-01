@@ -13,6 +13,7 @@ Headline: Keyless check
 - New flags: `--local` (run the keyless check even when signed in) and `--banned <file>`. Signed-in `check` is unchanged and still calls `/api/v1/fact-check` on your own server.
 - The CLI now ships as one bundled file that includes the small part of the engine it uses, so the package still has no runtime dependencies.
 - Engine: the rule checks, verdict assembly and claim mapping moved into `rules.ts`, `claims.ts` and `local.ts` (no model or zod needed); `checkArticle` behaves as before. A sentence that several blocking issues quote is now reported once.
+- Dates are dates: "October 25", "Oct. 25", "25 October", "October 25th", "October 25, 2026", "October 25-27", "2026-10-25" and "10/25/2026" are one claim, looked up in the source in any of those forms, and reported as "The date ... does not appear in the linked source" when the source does not carry it. The day is no longer checked as a bare number. A number after a month name, as in "In May 25 percent of users" or "March 40 employees", is still checked as a number. A date with no link is shown as a note and is never counted as verified.
 
 ## 0.1.0 (2026-10-31)
 
