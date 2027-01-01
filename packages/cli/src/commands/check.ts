@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { Context } from '../context.js';
 import { CliError } from '../errors.js';
 import { pollJob } from '../jobs.js';
+import { localCheck } from '../local/check-local.js';
 
 export interface CheckResult {
   pass: boolean;
@@ -23,7 +24,12 @@ function readText(path: string, what: string): string {
 export async function check(ctx: Context): Promise<number> {
   const { out, flags } = ctx;
   const target = ctx.args[0];
-  if (!target) throw new CliError('usage', 'Usage: paperboy check <url|file.md> [--sources file]');
+  if (!target) throw new CliError('usage', 'Usage: paperboy check <url|file.md> [--banned file] [--hosted [--sources file]]');
+
+  // The default is the local check, also when an API key is saved: nothing leaves this machine. --local is accepted and changes nothing.
+  if (!flags.hosted) return localCheck(ctx);
+  if (!ctx.settings.apiKey) throw new CliError('auth', '--hosted needs an API key. Run `paperboy connect`, or drop --hosted to check on this machine.');
+  out.info(`Sending this draft to ${ctx.settings.baseUrl} for the hosted fact-check (--hosted). Drop --hosted to keep it on this machine.`);
 
   const body: Record<string, unknown> = /^https?:\/\//i.test(target) ? { url: target } : { markdown: readText(target, 'file') };
   if (flags.sources) {

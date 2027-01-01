@@ -6,7 +6,7 @@ Commands:
   connect [site-url]     Sign in (device flow) and optionally add a site + Search Console
   topics                 Pick topics worth writing, from Search Console data
   write                  Write, fact-check and (optionally) publish an article
-  check <url|file.md>    Fact-check a page or a markdown file (exit 1 if it fails)
+  check <url|file.md>    Look for each linked sentence and its numbers in one sentence of the page it links to (exit 1 on HOLD). No account
   publish <article-id>   Publish a drafted article
   status                 Show account, credits and site status
   report                 Search performance report for the site
@@ -31,9 +31,16 @@ Command options:
   write    --topic <id|text>  A topic id from \`paperboy topics\`, or free text in quotes
            --publish          Publish when the fact-check passes
            --wait / --no-wait Wait for the job (default: wait on a terminal)
-  check    --sources <file>   Extra source URLs or notes, one per line
+  check    --banned <file>    Claims never to make, one per line
+           --hosted           Send the draft to the hosted fact-check instead (needs an API key)
+           --sources <file>   Extra source URLs or notes, one per line (only with --hosted)
+           --local            Accepted, and does nothing: the check is local by default
   report   --days <n>         Window in days (default 28)
            --markdown         Render a markdown report on the server
 
-Exit codes: 0 ok, 1 fact-check failed (or nothing published), 2 error.
+Exit codes: 0 ok (local check: NOTHING FLAGGED), 1 HOLD or hosted fact-check failed (or nothing published), 2 error.
+FOUND IN SOURCE: a sentence on the linked page says it in the same words and with the same numbers (only a, an, the, capital letters, punctuation, hyphens, quote marks, the way a number or
+unit is written, and who said it may differ: "according to X", "says X", "(X)". The name X is not checked). NOT IN SOURCE: a number is nowhere on the page, or the page shares almost no words.
+CHECK BY HAND: everything in between, so expect it for every reworded sentence. You compare the two sentences it shows.
+It says nothing about meaning, about the text around the sentence, or about whether the source is right. A sentence needs a link to be checked: write [text](url).
 Docs: https://paperboyseo.com/docs/cli`;

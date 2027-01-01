@@ -1,8 +1,8 @@
 # @paperboyseo/cli
 
-The command line for [Paperboy](https://paperboyseo.com), the open-source growth engine. Paperboy reads your Google Search Console data, picks topics worth writing, writes and fact-checks articles, publishes them and measures the result. This CLI drives all of that from your terminal or from CI.
+The command line for [Paperboy](https://paperboyseo.com), the open-source growth engine. Paperboy reads your Google Search Console data, picks topics worth writing, writes articles and checks them against their sources, publishes them and measures the result. This CLI drives all of that from your terminal or from CI.
 
-- Zero runtime dependencies, Node 22 or newer.
+- Zero runtime dependencies, Node 22 or newer. `npx @paperboyseo/cli check draft.md` works with no account and no key.
 - Works against the hosted service (`https://paperboyseo.com`) or your own self-hosted instance.
 - Every command has a stable `--json` mode.
 
@@ -38,7 +38,7 @@ Global flags: `--json`, `--site <id|domain>`, `--api-key <key>`, `--base-url <ur
 paperboy connect [site-url] [--self-host <baseUrl>] [--api-key <key>] [--no-wait] [--no-open]
 ```
 
-Signs in with the OAuth 2.0 device flow: the CLI prints a short code and a URL, opens your browser, and waits until you approve. The API key is saved to the config file. With `--api-key` the browser step is skipped and the key you paste is verified and saved.
+Signs in with the OAuth 2.0 device flow: the CLI prints a short code and a URL, opens your browser, and waits until you approve. The API key is saved to the config file. With `--api-key` the browser step is skipped and the key you paste is saved as it is.
 
 If you pass a site URL, Paperboy adds the site, saves it as your default, and walks you through the Search Console authorization. The CLI waits up to 5 minutes for it to complete; use `--no-wait` to just print the link.
 
@@ -74,10 +74,76 @@ Starts an article job. `--topic` takes a topic id from `paperboy topics`, or fre
 ### check
 
 ```sh
-paperboy check <url|file.md> [--sources sources.txt]
+paperboy check <url|file.md> [--json] [--banned banned.txt] [--hosted [--sources sources.txt]]
 ```
 
-Fact-checks a live URL or a local markdown file. `--sources` is a text file with one extra source URL per line (blank lines and lines starting with `#` are ignored). Claims are reported as VERIFIED, HELD, UNSUPPORTED or MISMATCH. The exit code is 0 when the check passes and 1 when it does not, so it drops straight into CI:
+For each sentence that links to a page, `check` looks for it in one sentence of that page and shows you both. It ends in NOTHING FLAGGED or HOLD. Use version 0.1.2 or later: 0.1.0 and 0.1.1 could mark a wrong number as FOUND IN SOURCE (see the changelog).
+
+**Local, the default (no account, no key, no server).** It runs on your machine, also when an API key is saved. It fetches the page if you gave a URL, fetches each linked source and compares. Each linked sentence is reported as:
+
+- `FOUND IN SOURCE`: a sentence on the linked page says it in the same words and with the same numbers. Only a, an, the, capital letters, punctuation, hyphens and quote marks, the way a number or unit is written (`1.5 million` or `1,500,000`, `km` or `kilometres`; `5m` with no currency sign is CHECK BY HAND), and who said it ("according to X", "says X", "(X)" at the start or end, where X is the link text) may differ. The name in that attribution is not checked against the page. The text around the sentence (for example a page that lists it as a myth) is not read. Under it, `source says: "..."` shows that source sentence.
+- `NOT IN SOURCE`: a number is nowhere on the page, or the page shares almost no words.
+- `CHECK BY HAND`: everything in between, so expect it for every reworded sentence. The tool puts your sentence and the closest source sentence side by side, says which words only one of them has, and a person decides.
+- `COULD NOT READ SOURCE`: a linked page could not be fetched or has no readable text (404, 500, a PDF, a login page). With several links in one sentence, one unreadable link gives this result even if another link matched.
+- `NOT CHECKED`: the line was longer than 5,000 characters, so it was not read.
+
+A sentence with several links is FOUND IN SOURCE only when every linked page says it on its own. A sentence with a number and no link of its own, in a paragraph whose link stands on another sentence, is checked against that link. `NOTHING FLAGGED` needs every linked sentence FOUND IN SOURCE and nothing else blocking; a draft with no links is a HOLD, because nothing was compared.
+
+What it does not do:
+
+- It says nothing about the meaning or the context around that sentence, and nothing about whether the source itself is right.
+- It cannot read pages that need JavaScript or a login, or PDFs. It reads only http and https pages, at most 20 sources per run.
+- It reads links written as `[text](url)`. Reference links (`[text][1]` with `[1]: url`), `<autolinks>` and bare URLs are turned into links where possible. Images are not citations, fenced code is skipped, and a line over 5,000 characters is not read and is reported as NOT CHECKED.
+
+`--banned` is a text file of claims you never want made, one per line. `--sources` is only used with `--hosted`. `--local` is accepted and does nothing, because local is the default.
+
+Example output, from a real run on this `draft.md`:
+
+```text
+# Mount Everest facts
+
+In 2010, both sides agreed that the height of Everest is 8,848 m, and Nepal recognises China's claim that the rock height of Everest is 8,844 m, according to [Wikipedia](https://en.wikipedia.org/wiki/Mount_Everest).
+
+In 2010, both sides agreed that Everest is 8,848 m high, says [the same article](https://en.wikipedia.org/wiki/Mount_Everest).
+
+In 2010, both sides agreed that the height of Everest is 9,100 m, says [the same article](https://en.wikipedia.org/wiki/Mount_Everest).
+```
+
+```text
+Paperboy check (local, no model): draft.md
+Read 1 of 1 linked source.
+
+  FOUND IN SOURCE       In 2010, both sides agreed that the height of Everest is 8,848 m, and Nepal recognises China's claim that the rock height of Everest is 8,844 m, according to Wikipedia.
+                         source says: "In 2010, both sides agreed that the height of Everest is 8,848 m, and Nepal recognises China's claim that the rock height of Everest is 8,844 m."
+                         source: https://en.wikipedia.org/wiki/Mount_Everest
+  CHECK BY HAND         In 2010, both sides agreed that Everest is 8,848 m high, says the same article.
+                         source says: "In 2010, both sides agreed that the height of Everest is 8,848 m, and Nepal recognises China's claim that the rock height of Everest is 8,844 m."
+                         The source sentence shares only part of the wording (57 percent of the key words). | source: https://en.wikipedia.org/wiki/Mount_Everest
+  NOT IN SOURCE         In 2010, both sides agreed that the height of Everest is 9,100 m, says the same article.
+                         source says: "In 2010, both sides agreed that the height of Everest is 8,848 m, and Nepal recognises China's claim that the rock height of Everest is 8,844 m."
+                         9,100 m does not appear in the linked source. | source: https://en.wikipedia.org/wiki/Mount_Everest
+
+HOLD: 1 of 3 linked sentences were found in their source. The rest need a look.
+FOUND IN SOURCE means a sentence on the page says it in the same words and with the same numbers. It does not mean the source is right.
+
+This check runs on your machine with no model and no account. It looks for each linked sentence in one sentence of the page
+it links to, and shows you that sentence. FOUND IN SOURCE needs the same words and the same numbers. A reworded sentence is
+CHECK BY HAND: you compare the two. It says nothing about the meaning or the context around that sentence, or whether the source is right.
+It cannot read pages that need JavaScript or a login.
+The full check, and the writing: https://paperboyseo.com/?utm_source=cli
+```
+
+Fetching is careful: http and https only, no private, loopback or link-local addresses (checked on the address, after DNS, at connect time and after every redirect), at most 5 redirects, 3 MB per page, 15 seconds per request, at most 20 sources per run, user agent `paperboy-cli`. Printed text has control characters escaped.
+
+**Hosted, only with `--hosted`.** The draft is sent to the server you connected to (the command prints `Sending this draft to <base url>` first), through `POST /api/v1/fact-check`, which your self-hosted server provides. It needs an API key (`paperboy connect`, `--api-key` or `PAPERBOY_API_KEY`). `--sources` is a text file with one extra source URL per line (blank lines and lines starting with `#` are ignored). The hosted service exposes its check as `/api/v1/check` instead, so point `--hosted` at your own server.
+
+Exit codes: 0 NOTHING FLAGGED, 1 HOLD (or a failed hosted check), 2 error (missing file, unreadable page, bad usage). With `--json` one object is printed, for example:
+
+```json
+{"ok":true,"command":"check","data":{"mode":"local","model_used":false,"verdict":"HOLD","pass":false,"claims_total":2,"claims_found":1,"checks":[{"claim":"...","status":"found","source":"https://...","closest_source_sentence":"..."}],"sources":[{"url":"https://...","read":true}],"note":"..."}}
+```
+
+Statuses in local mode: `found`, `not_in_source`, `check_by_hand`, `could_not_read`, `not_checked`, `no_source`, `banned_claim`, `unlinked`. In CI:
 
 ```sh
 paperboy check docs/launch-post.md || exit 1
@@ -143,8 +209,8 @@ Failure:
 
 | Code | Meaning |
 | ---- | ------- |
-| 0 | Success (for `check`: the fact-check passed) |
-| 1 | `check` did not pass, or `publish` did not publish |
+| 0 | Success (for `check`: NOTHING FLAGGED) |
+| 1 | `check` did not pass (HOLD), or `publish` did not publish |
 | 2 | Error: bad usage, network or API error, job failure |
 
 In `--json` mode a failing `check` still prints `"ok": true` (the command ran) with `data.pass` set to `false`, and exits 1.
