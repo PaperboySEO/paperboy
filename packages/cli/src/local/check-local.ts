@@ -15,6 +15,8 @@ import { extractNumbers } from './numbers.js';
 import { FetchProblem, MAX_BYTES, fetchTransport, safeGet, type FetchPolicy } from './safe-fetch.js';
 
 export const MAX_SOURCES = 20;
+/** What counts as a number for a sentence with no link of its own (words like "first", a month name or GPT-4 do not). */
+const NUMERIC_KINDS = new Set(['num', 'pct', 'pp', 'bps', 'money', 'range', 'ratio', 'fy', 'decade', 'amb', 'frac']);
 export const FULL_CHECK_URL = 'https://paperboyseo.com/?utm_source=cli';
 
 export type LocalStatus = 'found' | 'not_in_source' | 'check_by_hand' | 'could_not_read' | 'not_checked' | 'no_source' | 'banned_claim' | 'unlinked';
@@ -205,7 +207,7 @@ export async function localCheck(ctx: Context): Promise<number> {
   for (const s of list) {
     const own = externalLinks(s);
     if (own.length) { judge(s, [...new Set(own)]); continue; }
-    const hasNumber = (() => { const e = extractNumbers(s.text); return e.numbers.length > 0 || e.dates.length > 0; })();
+    const hasNumber = extractNumbers(s.text).numbers.some((f) => NUMERIC_KINDS.has(f.kind)) || extractNumbers(s.text).dates.length > 0;
     if (hasNumber && !s.isOpinion && !s.isExample && !CALC.test(s.text)) {
       // A number in a paragraph (or list or table) whose link stands on another sentence is checked against that link.
       const near = [...new Set([...list.filter((x) => x.para === s.para).flatMap(externalLinks), ...s.leadLinks.filter((u) => !ownHost || hostOf(u) !== ownHost)])];

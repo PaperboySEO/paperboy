@@ -220,6 +220,13 @@ describe('a name that only the link text carries', () => {
   });
 });
 
+describe('an unlinked sentence is only pulled in for a real number', () => {
+  it('"In May we shipped the second option" next to a link is not checked, "We hired 12 staff" is', async () => {
+    const r = await check(`The company hired 12 staff across the northern region last year, see [the report](${U}). In May the team shipped the second option. The team also hired 99 staff.\n`, 'The company hired 12 staff across the northern region last year and opened more sites.');
+    expect(r.d.checks.map((c: { claim: string }) => c.claim.slice(0, 20))).toEqual(['The company hired 12', 'The team also hired ']);
+  });
+});
+
 describe('what the output says', () => {
   it('shows the one source sentence it compared, and the honest footer', async () => {
     const r = await check(sent('The company hired 12 staff across the northern region last year'), 'The company hired 12 staff across the northern region last year and opened more sites. Something else is said here about another matter entirely.');
