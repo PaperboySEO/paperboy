@@ -379,6 +379,13 @@ export function extractFacts(sentence: string): Extracted {
   // Ordinal words (third to tenth) and months, as soft facts.
   for (const m of work.matchAll(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b/gi)) add(mk(m.index, m.index + m[0].length, 'ord', `ord||${ORD_WORDS[m[1]!.toLowerCase()]}`, [ORD_WORDS[m[1]!.toLowerCase()] as number], true));
   for (const m of work.matchAll(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/g)) add(mk(m.index, m.index + m[0].length, 'month', `month||${MONTHS.indexOf(m[1]!.toLowerCase())}`, [], true));
+  for (const m of work.matchAll(/\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/g)) add(mk(m.index, m.index + m[0].length, 'month', `weekday||${m[1]!.toLowerCase()}`, [], true));
+  // Roman numerals after a capitalised word (World War II, Henry VIII, Super Bowl LX is not read): soft facts, compared as written.
+  for (const m of work.matchAll(/\b([A-Z][A-Za-z]{2,})\s+(X{1,3}(?:IX|IV|V?I{0,3})|IX|IV|V?I{1,3})(?![A-Za-z0-9.])/g)) {
+    if (NOT_NAME.has((m[1] as string).toLowerCase())) continue;
+    const at = m.index + m[0].length - (m[2] as string).length;
+    add(mk(at, at + (m[2] as string).length, 'month', `roman||${m[2]}`, [], true));
+  }
 
   // 11. Ranges (5 to 10, 2019-2021, between 5 and 10) and ratios (5 of 20).
   raw.sort((a, b) => a.start - b.start);
@@ -439,6 +446,7 @@ export function extractFacts(sentence: string): Extracted {
 
 /** "one" is a count only when a noun follows ("one office"), never in "one of the", "no one", "the one", "one another". */
 function oneIsCount(before: string, after: string): boolean {
+  if (/^\s+(?:in|out\s+of|of\s+every)\s+(?:\d|(?:two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|hundred|thousand|a\s+hundred|a\s+thousand)\b)/i.test(after)) return true; // "one in five"
   if (/\b(?:no|any|every|each|the|which|this|that|whose|at|some|some\s*one|any\s*one|every\s*one|no\s*one)\s*$/i.test(before)) return false;
   const next = /^\s+([a-z']+)/i.exec(after)?.[1]?.toLowerCase();
   if (!next) return false;
