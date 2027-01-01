@@ -147,9 +147,10 @@ export class SourceIndex {
     else if (dc.down.length && !dc.up.length && ds.up.length && !ds.down.length) hand.push(`The sentence says "${dc.down[0]}" and the source sentence says "${ds.up[0]}".`);
     const nc = names(claim);
     const ns = names(text);
+    // The names of the sentence, in order, must be found in the source sentence in that order (names only in one of them are ignored).
     const common = [...new Set(nc)].filter((n) => ns.includes(n));
-    const inSource = common.slice().sort((x, y) => ns.indexOf(x) - ns.indexOf(y));
-    if (common.length >= 2 && common.some((n, i) => n !== inSource[i])) hand.push(`The names ${common.join(' and ')} come in a different order in the source sentence.`);
+    let at = 0;
+    for (const n of common) { const i = ns.indexOf(n, at); if (i < 0) { hand.push(`The names ${common.join(' and ')} come in a different order in the source sentence.`); break; } at = i + 1; }
     return { outcome: not.length ? 'not_in_source' : hand.length ? 'check_by_hand' : 'found', reasons: [...not, ...hand], share, id };
   }
 

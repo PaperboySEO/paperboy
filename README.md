@@ -30,26 +30,26 @@ Mount Everest is 8,848 m above sea level, according to [Wikipedia](https://en.wi
 The mountain is about 9,100 m tall, says [the same article](https://en.wikipedia.org/wiki/Mount_Everest).
 ```
 
-the output looks like this (shortened; the exit code is 0 on NOTHING FLAGGED, 1 on HOLD and 2 on an error):
+the output looks like this (the exit code is 0 on NOTHING FLAGGED, 1 on HOLD and 2 on an error):
 
 ```text
 Paperboy check (local, no model): draft.md
 Read 1 of 1 linked source.
 
   FOUND IN SOURCE       Mount Everest is 8,848 m above sea level, according to Wikipedia.
-                         source says: "...Chimborazo having a peak of 6,268 m (20,564.3 ft) above sea level versus Mount Everest's 8,848 m (29,028.9 ft)."
+                         source says: "...cause the Earth bulges at the equator.(50) This is despite Chimborazo having a peak of 6,268 m (20,564.3 ft) above sea level versus Mount Everest's 8,848 m (29,028.9 ft)."
                          source: https://en.wikipedia.org/wiki/Mount_Everest
   NOT IN SOURCE         The mountain is about 9,100 m tall, says the same article.
-                         9,100 m does not appear in the linked source.
-                         source: https://en.wikipedia.org/wiki/Mount_Everest
+                         source says: "...of base to summit, Denali (also called Mount McKinley) in Alaska is taller than Everest as well.(note 6) Despite its height above sea level of only 6,190 m (20,308 ft),..."
+                         about 9,100 m does not appear in the linked source. The source sentence shares only part of the wording (50 percent of the key words). | source: https://en.wikipedia.org/wiki/Mount_Everest
 
 HOLD: 1 of 2 linked sentences were found in their source. The rest need a look.
-FOUND IN SOURCE means the words and numbers are there. It does not mean the source says the same thing.
+FOUND IN SOURCE means the numbers and words are in one sentence of the source. It does not mean the source says the same thing.
 
 This check runs on your machine with no model and no account. It looks for each linked sentence and its numbers in one
 sentence of the page it links to, and shows you that sentence. It does not judge meaning: a source can share the words
-and still disagree, and two names swapped in a sentence without numbers are not seen. Read the two side by side. It
-cannot read pages that need JavaScript or a login.
+and still disagree. It reads no grammar: who did what to whom is only checked by the order of the names. Read the two side by side.
+It cannot read pages that need JavaScript or a login.
 The full check, and the writing: https://paperboyseo.com/?utm_source=cli
 ```
 
@@ -59,7 +59,7 @@ What it does not do:
 
 - It does not judge meaning. FOUND IN SOURCE means the words and numbers are in one source sentence, not that the source says the same thing. Read the `source says` line.
 - It cannot tell "up to 50" from "at least 50" beyond asking for the same qualifier word, it knows only a short list of opposite words (rose and fell, more and less), and it cannot see a wrong subject.
-- It does not see swapped names in a sentence without numbers. "Google bought Motorola" against "Motorola bought Google" passes, because it compares words and numbers, not grammar.
+- It reads no grammar. It checks that names (capitalised words) come in the same order as in the source sentence, and it knows a short list of opposite verbs (bought and sold, opened and closed). "Google bought Motorola" against "Motorola bought Google" is CHECK BY HAND, but a swap it cannot see (lowercase words such as "the bank" and "the firm") can still be FOUND IN SOURCE.
 - A sentence with several links is FOUND IN SOURCE only when every linked page supports it on its own. If one link does not, it is CHECK BY HAND and the output names that link. If one link cannot be read, it is COULD NOT READ SOURCE.
 - It reads links written as `[text](url)`. Reference links and bare URLs are turned into links where possible. Images are not citations, fenced code is skipped, and a line over 5,000 characters is not read.
 - It cannot read pages that need JavaScript or a login, or PDFs. It reads only http and https pages, at most 20 sources per run.

@@ -89,7 +89,7 @@ const UNITS: [RegExp, string][] = [
   [/\s?(?:celsius)(?![A-Za-z])/iy, 'C'], [/\s?(?:fahrenheit)(?![A-Za-z])/iy, 'F'], [/\s?(?:degrees?|°)(?![A-Za-z])/iy, 'deg'],
   [/[\s-]?kilomet(?:re|er)s?(?![A-Za-z])|[\s-]?kms?(?![A-Za-z])/iy, 'km'], [/[\s-]?(?:miles?|mi)(?![A-Za-z])/iy, 'mile'],
   [/[\s-]?centimet(?:re|er)s?(?![A-Za-z])|\s?cm(?![A-Za-z])/iy, 'cm'], [/[\s-]?millimet(?:re|er)s?(?![A-Za-z])|\s?mm(?![A-Za-z])/iy, 'mm'],
-  [/[\s-]?(?:metres?|meters?)(?![A-Za-z])/iy, 'm'], [/\s m(?![A-Za-z])/y, 'm'], [/[\s-]?(?:f(?:ee|oo)t|ft)(?![A-Za-z])/iy, 'ft'], [/[\s-]?(?:yards?|yds?)(?![A-Za-z])/iy, 'yd'],
+  [/[\s-]?(?:metres?|meters?)(?![A-Za-z])/iy, 'm'], [/\sm(?![A-Za-z])/y, 'm'], [/[\s-]?(?:f(?:ee|oo)t|ft)(?![A-Za-z])/iy, 'ft'], [/[\s-]?(?:yards?|yds?)(?![A-Za-z])/iy, 'yd'],
   [/[\s-]?inch(?:es)?(?![A-Za-z])/iy, 'inch'],
   [/[\s-]?(?:kilogram(?:me)?s?|kilos?|kgs?)(?![A-Za-z])/iy, 'kg'], [/[\s-]?(?:grams?|grammes?|gm)(?![A-Za-z])/iy, 'g'], [/\sg(?![A-Za-z])/y, 'g'], [/[\s-]?(?:pounds?|lbs?)(?![A-Za-z])/iy, 'lb'],
   [/[\s-]?(?:ounces?|oz)(?![A-Za-z])/iy, 'oz'], [/[\s-]?tonnes?(?![A-Za-z])/iy, 'tonne'], [/[\s-]?tons?(?![A-Za-z])/iy, 'ton'],

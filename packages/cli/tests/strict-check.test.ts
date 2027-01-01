@@ -215,10 +215,10 @@ describe('what the output says', () => {
   it('shows the one source sentence it compared, and the honest footer', async () => {
     const r = await check(sent('The company hired 12 staff across the northern region last year'), 'The company hired 12 staff across the northern region last year and opened more sites. Something else is said here about another matter entirely.');
     expect(r.text).toMatch(/source says: "The company hired 12 staff across the northern region last year and opened more sites\./);
-    expect(r.text).toContain('two names swapped in a sentence without numbers are not seen');
+    expect(r.text).toContain('It reads no grammar');
     expect(r.text).not.toMatch(/VERIFIED|MISMATCH/);
   });
-  it('swapped names without numbers are not seen unless the order of the names differs (and it says so)', async () => {
+  it('swapped names without numbers: the order of the names is checked', async () => {
     const r = await check(sent('Google bought Motorola in the region'), 'Motorola bought Google in the region last year.');
     expect(r.status).not.toContain('found');
   });

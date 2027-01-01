@@ -49,6 +49,9 @@ const NOT_FOUND: [string, string, string][] = [
   ['month for year', 'The plan costs $50 per month for each team member', 'The plan costs $50 per year for each team member'],
   ['points for percent', 'The rate rose 5 percent in the region last year', 'The rate rose 5 percentage points in the region last year'],
   ['bare for money', 'The plan costs 50 for each team member every time', 'The plan costs $50 for each team member every time'],
+  ['m for ft', 'The tower is 300 m tall in the city centre today', 'The tower is 300 ft tall in the city centre today'],
+  ['m for km', 'The tower is 300 m tall in the city centre today', 'The tower is 300 km tall in the city centre today'],
+  ['m attached is million', 'The fund holds 5m in cash across the region', 'The fund holds 5 m in cash across the region'],
   // 6/7 are in other tests. 8. traps
   ['negative', 'The index fell to 5 points in the region last year', 'The index fell to -5 points in the region last year'],
   ['decimal', 'The rate rose to 35 percent in the region last year', 'The rate rose to 3.5 percent in the region last year'],
@@ -116,6 +119,7 @@ const USEFUL: [string, string][] = [
   ['Users spend 8 hours per week on the app', 'Users spend 8 hours per week on the app.'],
   ['The tower stands 300 meters tall above the city', 'The tower stands 300 metres tall above the city.'],
   ['Mount Everest is 8,848 m high above sea level', 'Mount Everest is 8,848 m high above sea level.'],
+  ['Mount Everest is 8,848 metres above sea level', 'Versus Mount Everest is 8,848 m above sea level.'],
   ['The bill passed with 52 votes in the Senate', 'The bill passed with 52 votes in the Senate on Tuesday.'],
   ['The tax rose to 21% for large firms in the state', 'The tax rose to 21% for large firms in the state.'],
   ['The store sells 3,000 items online every day', 'The store sells 3,000 items online every day.'],
@@ -195,10 +199,12 @@ const FUZZ_SOURCES = [
   'The city added 35 parks and 12 libraries between 2015 and 2020.',
   'The drug cut deaths by 20% in 5 years across 3 trials.',
   'The company made 14 deals worth $90 million in the fourth quarter.',
+  'The tower is 300 m tall and 50 m wide across the river.',
+  'The race is 10 km long and the winner ran it in 32 minutes.',
 ];
 const UNIT_SWAPS: [RegExp, string][] = [
   [/\bkm\b/, 'miles'], [/\bkg\b/, 'lb'], [/\bMB\b/, 'GB'], [/\bminutes\b/, 'hours'], [/\bdays\b/, 'weeks'], [/\bmiles\b/, 'km'],
-  [/\bmetres\b/, 'feet'], [/\bper month\b/, 'per year'], [/\ba year\b/, 'a month'], [/ percent\b/, ' percentage points'], [/%/, ' percentage points'],
+  [/\bmetres\b/, 'feet'], [/\bm\b/, 'km'], [/\bm\b/, 'ft'], [/\bper month\b/, 'per year'], [/\ba year\b/, 'a month'], [/ percent\b/, ' percentage points'], [/%/, ' percentage points'],
   [/\$/, '€'], [/\$/, '£'], [/°C/, '°F'], [/\bsquare metres\b/, 'square feet'], [/\bhour\b/, 'day'], [/\beuros\b/, 'dollars'], [/\bbillion\b/, 'million'],
   [/\bmillion\b/, 'thousand'], [/\bfirst quarter\b/, 'second quarter'], [/\bsecond quarter\b/, 'first quarter'], [/\bfourth quarter\b/, 'third quarter'],
   [/\bfell\b/, 'rose'], [/\brose\b/, 'fell'], [/\bcut\b/, 'raised'], [/\bwon\b/, 'lost'], [/\bopened\b/, 'closed'], [/\bhired\b/, 'fired'],
