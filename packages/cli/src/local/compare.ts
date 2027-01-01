@@ -29,8 +29,8 @@ export function shorten(text: string, words: string[], max = 170): string {
   const lower = t.toLowerCase();
   let at = -1;
   for (const w of words) {
-    const i = lower.indexOf(w.slice(0, 5));
-    if (i >= 0 && (at < 0 || i < at)) at = i;
+    const i = lower.indexOf(w.toLowerCase().slice(0, 5));
+    if (i >= 0) { at = i; break; } // the first word in the list that appears: numbers come first
   }
   const start = Math.max(0, Math.min(at < 0 ? 0 : at - 40, t.length - max));
   return `${start > 0 ? '...' : ''}${t.slice(start, start + max).trim()}${start + max < t.length ? '...' : ''}`;
@@ -86,7 +86,11 @@ export class SourceIndex {
     const windowIds = best < 0 ? [] : Array.from({ length: hi - lo + 1 }, (_, k) => lo + k);
     const windowText = windowIds.map((i) => this.sents[i]).join(' ');
     const windowPool = windowIds.flatMap((i) => this.nums[i] as Num[]);
-    const closestRaw = best >= 0 ? (this.sents[best] as string) : undefined;
+    // Show the window sentence that carries a number of the claim when the closest-by-words one does not.
+    const shown = best < 0 ? -1 : numbers.length && !numbers.some((n) => numberIn(n, this.nums[best] as Num[]))
+      ? (windowIds.find((i) => numbers.some((n) => numberIn(n, this.nums[i] as Num[]))) ?? best)
+      : best;
+    const closestRaw = shown >= 0 ? (this.sents[shown] as string) : undefined;
 
     const wantSet = new Set(want);
     const not: string[] = [];
@@ -126,7 +130,7 @@ export class SourceIndex {
     return {
       outcome,
       reasons: [...not, ...hand],
-      ...(closestRaw !== undefined && share > 0 ? { closest: shorten(closestRaw, want) } : {}),
+      ...(closestRaw !== undefined && share > 0 ? { closest: shorten(closestRaw, [...numbers.map((n) => n.text), ...want]) } : {}),
       source: this.url,
     };
   }

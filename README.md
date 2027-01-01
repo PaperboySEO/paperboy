@@ -37,10 +37,10 @@ Paperboy check (local, no model): draft.md
 Read 1 of 1 linked source.
 
   FOUND IN SOURCE       Mount Everest is 8,848 m above sea level, according to Wikipedia.
-                         source says: "...(6,384.4 km or 3,967.1 mi) than that of Everest (6,382.3 km, 3,965.8 mi), because the Earth bulges at the equator.(50) This is despite Chimborazo having a peak of 6,268 m..."
+                         source says: "...cause the Earth bulges at the equator.(50) This is despite Chimborazo having a peak of 6,268 m (20,564.3 ft) above sea level versus Mount Everest's 8,848 m (29,028.9 ft)."
                          source: https://en.wikipedia.org/wiki/Mount_Everest
   NOT IN SOURCE         The mountain is about 9,100 m tall, says the same article.
-                         source says: "By the same measure of base to summit, Denali (also called Mount McKinley) in Alaska is taller than Everest as well.(note 6) Despite its height above sea level of only 6,..."
+                         source says: "...of base to summit, Denali (also called Mount McKinley) in Alaska is taller than Everest as well.(note 6) Despite its height above sea level of only 6,190 m (20,308 ft),..."
                          9,100 m does not appear in the linked source. The source shares only part of the wording (50 percent of the key words). | source: https://en.wikipedia.org/wiki/Mount_Everest
 
 HOLD: 1 of 2 linked sentences were found in their source. The rest need a look.
