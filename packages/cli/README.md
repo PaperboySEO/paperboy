@@ -38,7 +38,7 @@ Global flags: `--json`, `--site <id|domain>`, `--api-key <key>`, `--base-url <ur
 paperboy connect [site-url] [--self-host <baseUrl>] [--api-key <key>] [--no-wait] [--no-open]
 ```
 
-Signs in with the OAuth 2.0 device flow: the CLI prints a short code and a URL, opens your browser, and waits until you approve. The API key is saved to the config file. With `--api-key` the browser step is skipped and the key you paste is verified and saved.
+Signs in with the OAuth 2.0 device flow: the CLI prints a short code and a URL, opens your browser, and waits until you approve. The API key is saved to the config file. With `--api-key` the browser step is skipped and the key you paste is saved as it is.
 
 If you pass a site URL, Paperboy adds the site, saves it as your default, and walks you through the Search Console authorization. The CLI waits up to 5 minutes for it to complete; use `--no-wait` to just print the link.
 
@@ -77,39 +77,50 @@ Starts an article job. `--topic` takes a topic id from `paperboy topics`, or fre
 paperboy check <url|file.md> [--json] [--banned banned.txt] [--hosted [--sources sources.txt]]
 ```
 
-For each sentence that links to a page, `check` looks for the sentence and its numbers in the page it links to, and shows you the closest source sentence. It does not judge meaning. It ends in NOTHING FLAGGED or HOLD.
+For each sentence that links to a page, `check` looks for the sentence and its numbers in one sentence of the page it links to, and shows you that sentence. It does not judge meaning. It ends in NOTHING FLAGGED or HOLD. Use version 0.1.2 or later: 0.1.0 and 0.1.1 could mark a wrong number as FOUND IN SOURCE (see the changelog).
 
 **Local, the default (no account, no key, no server).** It runs on your machine, also when an API key is saved. It fetches the page if you gave a URL, fetches each linked source and compares. Each linked sentence is reported as:
 
-- `FOUND IN SOURCE`: its key words and every number are in the closest passage. Under it, `source says: "..."` shows the closest source sentence so you can compare the two.
-- `NOT IN SOURCE`: a number, a date or most of the key words are not in the page.
-- `CHECK BY HAND`: it could not settle it: a number is on the page but not next to matching words, only part of the wording matches, the sentence has too few meaningful words to compare, or only one side has a negation (not, never, no, none, cannot, n't, without).
-- `COULD NOT READ SOURCE`: the page could not be fetched or has no readable text (404, 500, a PDF, a login page).
+- `FOUND IN SOURCE`: the sentence and all its numbers and dates are in one sentence of the source, and the check found nothing that differs. Under it, `source says: "..."` shows that source sentence so you can compare the two.
+- `NOT IN SOURCE`: a number or a date is not on the page at all, or most of the key words are not in the source sentence.
+- `CHECK BY HAND`: the check could not settle it. Examples: a number is on the page but not next to the same word, two or more numbers could have swapped places, a unit, currency or qualifier differs or is missing on one side, an opposite word such as rose and fell is on one side, only one side has a negation, too few meaningful words to compare, only part of the wording matches, a number written in a form it cannot read safely (such as `1.000` in European style), or several links where some support the sentence and some do not (the output names the link that does not).
+- `COULD NOT READ SOURCE`: a linked page could not be fetched or has no readable text (404, 500, a PDF, a login page). With several links in one sentence, one unreadable link gives this result even if another link matched.
 - `NOT CHECKED`: the line was longer than 5,000 characters, so it was not read.
 
-Every number in a linked sentence is checked: digits (1 and up, years too), spelled-out numbers (`seven`, `twenty thousand`), percentages, money and cents, and `1.5K` against `1,500`. List markers and labels such as `step 3` are ignored, and so is `one` in `one of the`. A number must stand in the closest source passage (the best matching sentence or its direct neighbour), not elsewhere on the page. Percent must be percent. A sentence with a number and no link of its own, in a paragraph whose link stands on another sentence, is printed and checked against that link. NUMBER WITHOUT SOURCE and BANNED CLAIM are reported as before. `NOTHING FLAGGED` needs every linked sentence FOUND IN SOURCE and nothing else blocking; a draft with no links is a HOLD, because nothing was compared.
+How a sentence is compared. The check takes the one source sentence with the most matching words and numbers. All numbers and dates of your sentence must be in that same source sentence: a number or a year from the sentence before or after does not count. Each number must have the same value, kind (plain, percent, money, year, decade, quarter), unit or currency (km not miles, $ not euro, per month not per year, percent not percentage points) and qualifier (about, more than, up to, at least, under). Each number must also stand next to the same word as in the source: the word after it, and the word before it when there are several numbers. The same figure written another way is the same number: `1.5 million`, `1,500,000` and `1.5m`, or `$1.2bn` and `$1,200,000,000`, and `seven` and `7`. At least 60 percent of the key words must be in that source sentence. If the link between number and word is not clear, or the order of the pairs differs, the result is CHECK BY HAND. Only list numbering such as "Step 3." at the start of a line is left out.
 
-`FOUND IN SOURCE` does not mean the source says the same thing: a source can share the words and still disagree, so read the two sentences side by side. It cannot read pages that need JavaScript or a login. Only inline links `[text](url)` (with at most one level of parentheses in the address), reference links, `<autolinks>` and bare URLs count as links; images are not citations and fenced code is skipped. `--banned` is a text file of claims you never want made, one per line. `--sources` is only used with `--hosted`. `--local` is accepted and does nothing, because local is the default.
+A sentence with several links is FOUND IN SOURCE only when every linked page supports it on its own. A sentence with a number and no link of its own, in a paragraph whose link stands on another sentence, is printed and checked against that link. NUMBER WITHOUT SOURCE and BANNED CLAIM are reported as before. `NOTHING FLAGGED` needs every linked sentence FOUND IN SOURCE and nothing else blocking; a draft with no links is a HOLD, because nothing was compared.
 
-Real output:
+What it does not do:
+
+- It does not judge meaning. `FOUND IN SOURCE` means the words and numbers are in one source sentence, not that the source says the same thing. Read the `source says` line yourself.
+- It cannot tell "up to 50" from "at least 50" beyond asking for the same qualifier word, and it knows only a short list of opposite words (rose and fell, more and less, increase and decrease, higher and lower). It cannot see a wrong subject.
+- It does not see two names swapped in a sentence without numbers. "Google bought Motorola" against "Motorola bought Google" passes, because it compares words and numbers, not grammar.
+- It cannot read pages that need JavaScript or a login, or PDFs. It reads only http and https pages, at most 20 sources per run.
+- It reads links written as `[text](url)`. Reference links (`[text][1]` with `[1]: url`), `<autolinks>` and bare URLs are turned into links where possible. Images are not citations, fenced code is skipped, and a line over 5,000 characters is not read and is reported as NOT CHECKED.
+
+`--banned` is a text file of claims you never want made, one per line. `--sources` is only used with `--hosted`. `--local` is accepted and does nothing, because local is the default.
+
+Example output (the source sentences are shortened):
 
 ```text
 Paperboy check (local, no model): draft.md
 Read 1 of 1 linked source.
 
   FOUND IN SOURCE       Mount Everest is 8,848 m above sea level, according to Wikipedia.
-                         source says: "...cause the Earth bulges at the equator.(50) This is despite Chimborazo having a peak of 6,268 m (20,564.3 ft) above sea level versus Mount Everest's 8,848 m (29,028.9 ft)."
+                         source says: "...Chimborazo having a peak of 6,268 m (20,564.3 ft) above sea level versus Mount Everest's 8,848 m (29,028.9 ft)."
                          source: https://en.wikipedia.org/wiki/Mount_Everest
   NOT IN SOURCE         The mountain is about 9,100 m tall, says the same article.
-                         source says: "...of base to summit, Denali (also called Mount McKinley) in Alaska is taller than Everest as well.(note 6) Despite its height above sea level of only 6,190 m (20,308 ft),..."
-                         9,100 m does not appear in the linked source. The source shares only part of the wording (50 percent of the key words). | source: https://en.wikipedia.org/wiki/Mount_Everest
+                         9,100 m does not appear in the linked source.
+                         source: https://en.wikipedia.org/wiki/Mount_Everest
 
 HOLD: 1 of 2 linked sentences were found in their source. The rest need a look.
 FOUND IN SOURCE means the words and numbers are there. It does not mean the source says the same thing.
 
-This check runs on your machine with no model and no account. It looks for each linked sentence and its numbers
-in the page it links to, and shows you the closest source sentence. It does not judge meaning: a source can share
-the words and still disagree, so read the two side by side. It cannot read pages that need JavaScript or a login.
+This check runs on your machine with no model and no account. It looks for each linked sentence and its numbers in one
+sentence of the page it links to, and shows you that sentence. It does not judge meaning: a source can share the words
+and still disagree, and two names swapped in a sentence without numbers are not seen. Read the two side by side. It
+cannot read pages that need JavaScript or a login.
 The full check, and the writing: https://paperboyseo.com/?utm_source=cli
 ```
 

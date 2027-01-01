@@ -61,12 +61,14 @@ The score starts at 100 and loses 12 per blocking issue and 2 per warning (warni
 ## Limits
 
 - It checks the article against the saved sources. It cannot tell whether a source is correct.
-- A page that could not be opened cannot support a claim. In `paperboy check`, claims that rest on it are reported `unsupported`.
+- A page that could not be opened cannot support a claim. In the server check (`paperboy check --hosted`), claims that rest on it are reported `unsupported`.
 - The open `RuleJudge` is a baseline. Use `ANTHROPIC_API_KEY` for the model judge.
 
 ## Checking something else
 
-`POST /api/v1/fact-check` (and `paperboy check`, and the `fact_check` MCP tool) runs the same check on any URL or Markdown draft. It fetches every page the draft links to and uses the page text as the sources. Each claim comes back as `verified`, `held`, `unsupported` (no usable source) or `mismatch` (the source says something else).
+`POST /api/v1/fact-check` (and `paperboy check --hosted`, and the `fact_check` MCP tool) runs the same check on any URL or Markdown draft. It fetches every page the draft links to and uses the page text as the sources. Each claim comes back as `verified`, `held`, `unsupported` (no usable source) or `mismatch` (the source says something else).
+
+The plain `paperboy check draft.md` is a different, stricter and free check that runs on your machine with no server, no key and no model. It is described in the [root README](../README.md#free-local-check). Its labels are FOUND IN SOURCE, NOT IN SOURCE, CHECK BY HAND and COULD NOT READ SOURCE, and it does not judge meaning.
 
 ## Plugging in your own
 

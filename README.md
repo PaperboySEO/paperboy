@@ -4,7 +4,7 @@
 
 # Paperboy
 
-**An open-source article engine for small business sites. The hosted and self-hosted writer runs a fact check before it publishes and holds the article if it fails. The free local command looks for each linked sentence and its numbers in the page it links to.**
+**An open-source article engine for small business sites. The hosted and self-hosted writer runs a fact check before it publishes and holds the article if it fails. The free local command looks for each linked sentence and its numbers in one sentence of the page it links to.**
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 ![Node 22+](https://img.shields.io/badge/node-%E2%89%A522-339933.svg)
@@ -12,15 +12,15 @@
 
 [Hosted version](https://paperboyseo.com) · [Free AI visibility checker](https://paperboyseo.com/tools/ai-visibility) · [Quickstart](#quickstart) · [How the fact check works](#how-the-fact-check-works)
 
-<img src="docs/demo.gif" alt="paperboy check on a draft: one linked sentence is found in its source, one is NOT IN SOURCE because its number is missing from the cited page" width="900">
-
 </div>
+
+## Free local check
 
 ```bash
 npx @paperboyseo/cli check draft.md
 ```
 
-No account, no key, no server. For each sentence that links to a page, it looks for the sentence and every number in it in that page, and shows you the closest source sentence. It does not judge meaning. With this `draft.md`:
+No account, no key, no server. For each sentence that links to a page, it looks for the sentence and its numbers in one sentence of that page, and shows you that source sentence. It does not judge meaning. With this `draft.md`:
 
 ```text
 # Mount Everest facts
@@ -30,33 +30,43 @@ Mount Everest is 8,848 m above sea level, according to [Wikipedia](https://en.wi
 The mountain is about 9,100 m tall, says [the same article](https://en.wikipedia.org/wiki/Mount_Everest).
 ```
 
-the output (real, not edited; the exit code is 1 on HOLD, 0 on NOTHING FLAGGED and 2 on an error) is:
+the output looks like this (shortened; the exit code is 0 on NOTHING FLAGGED, 1 on HOLD and 2 on an error):
 
 ```text
 Paperboy check (local, no model): draft.md
 Read 1 of 1 linked source.
 
   FOUND IN SOURCE       Mount Everest is 8,848 m above sea level, according to Wikipedia.
-                         source says: "...cause the Earth bulges at the equator.(50) This is despite Chimborazo having a peak of 6,268 m (20,564.3 ft) above sea level versus Mount Everest's 8,848 m (29,028.9 ft)."
+                         source says: "...Chimborazo having a peak of 6,268 m (20,564.3 ft) above sea level versus Mount Everest's 8,848 m (29,028.9 ft)."
                          source: https://en.wikipedia.org/wiki/Mount_Everest
   NOT IN SOURCE         The mountain is about 9,100 m tall, says the same article.
-                         source says: "...of base to summit, Denali (also called Mount McKinley) in Alaska is taller than Everest as well.(note 6) Despite its height above sea level of only 6,190 m (20,308 ft),..."
-                         9,100 m does not appear in the linked source. The source shares only part of the wording (50 percent of the key words). | source: https://en.wikipedia.org/wiki/Mount_Everest
+                         9,100 m does not appear in the linked source.
+                         source: https://en.wikipedia.org/wiki/Mount_Everest
 
 HOLD: 1 of 2 linked sentences were found in their source. The rest need a look.
 FOUND IN SOURCE means the words and numbers are there. It does not mean the source says the same thing.
 
-This check runs on your machine with no model and no account. It looks for each linked sentence and its numbers
-in the page it links to, and shows you the closest source sentence. It does not judge meaning: a source can share
-the words and still disagree, so read the two side by side. It cannot read pages that need JavaScript or a login.
+This check runs on your machine with no model and no account. It looks for each linked sentence and its numbers in one
+sentence of the page it links to, and shows you that sentence. It does not judge meaning: a source can share the words
+and still disagree, and two names swapped in a sentence without numbers are not seen. Read the two side by side. It
+cannot read pages that need JavaScript or a login.
 The full check, and the writing: https://paperboyseo.com/?utm_source=cli
 ```
 
-Each linked sentence gets one of: FOUND IN SOURCE, NOT IN SOURCE, CHECK BY HAND, COULD NOT READ SOURCE or NOT CHECKED. Every number in a linked sentence is looked up (years, 1 to 12 and spelled-out numbers too), and it only counts when it stands next to matching words, not anywhere on the page. FOUND IN SOURCE means the words and numbers are there, not that the source says the same thing: read the two sentences side by side. Only inline links `[text](url)`, reference links, `<autolinks>` and bare URLs count; images and fenced code do not. A source it cannot read is never counted as found.
+Each linked sentence gets one of: FOUND IN SOURCE, NOT IN SOURCE, CHECK BY HAND, COULD NOT READ SOURCE or NOT CHECKED. A sentence is FOUND IN SOURCE only when its words and all its numbers and dates are in one sentence of the source, and each number has the same value, unit or currency, qualifier (about, more than, up to, at least) and the same word next to it. Anything the check cannot settle is CHECK BY HAND, for example a number that is on the page but next to other words, or two numbers that could have swapped places. A number that is not on the page at all is NOT IN SOURCE. An extra CHECK BY HAND is the price of not calling a wrong number found.
 
-It needs Node 22 or newer and an internet connection, and it does not send your draft anywhere (the default is local, also when you are signed in; `--hosted` is the only way to send it to a server). It works on a live page too: `npx @paperboyseo/cli check https://your-site.com/post`. Add `--json` for machine output.
+What it does not do:
 
-Also free, no account: the [article checker](https://paperboyseo.com/tools/article-check) runs ten structure checks on any blog post URL (author, sources for numbers, dates, headings and more). It does not compare sentences with their sources; the command above looks each linked sentence and its numbers up in the page it links to.
+- It does not judge meaning. FOUND IN SOURCE means the words and numbers are in one source sentence, not that the source says the same thing. Read the `source says` line.
+- It cannot tell "up to 50" from "at least 50" beyond asking for the same qualifier word, it knows only a short list of opposite words (rose and fell, more and less), and it cannot see a wrong subject.
+- It does not see swapped names in a sentence without numbers. "Google bought Motorola" against "Motorola bought Google" passes, because it compares words and numbers, not grammar.
+- A sentence with several links is FOUND IN SOURCE only when every linked page supports it on its own. If one link does not, it is CHECK BY HAND and the output names that link. If one link cannot be read, it is COULD NOT READ SOURCE.
+- It reads links written as `[text](url)`. Reference links and bare URLs are turned into links where possible. Images are not citations, fenced code is skipped, and a line over 5,000 characters is not read.
+- It cannot read pages that need JavaScript or a login, or PDFs. It reads only http and https pages, at most 20 sources per run.
+
+It needs Node 22 or newer and an internet connection, and it does not send your draft anywhere. The default is local, also when you are signed in; `--hosted` is the only way to send it to a server. It works on a live page too: `npx @paperboyseo/cli check https://your-site.com/post`. Add `--json` for machine output. Use version 0.1.2 or later: 0.1.0 and 0.1.1 could mark a wrong number as found (see the [changelog](CHANGELOG.md)).
+
+Also free, no account: the [article checker](https://paperboyseo.com/tools/article-check) runs ten structure checks on any blog post URL (author, sources for numbers, dates, headings and more). It does not compare sentences with their sources; the command above does.
 
 ## What it is
 
@@ -118,7 +128,7 @@ flowchart TD
 ```
 
 1. **Sources are saved.** Paperboy reads up to 6 pages and stores the text of each, up to 24,000 characters per page. Every check runs against those stored texts.
-2. **Rule checks run first and need no model.** A number in a cited sentence must appear in the page it links. A link must point at a page that was read. Banned claims and words are matched exactly.
+2. **Rule checks run first and need no model.** A percentage, an amount of money, a decimal or most whole numbers of 13 or more in a cited sentence must appear in the page it links. Bare years and whole numbers from 1 to 12 are not looked up by this rule (the free local command above does compare them). A link must point at a page that was read. Banned claims and words are matched exactly.
 3. **A judge reads each cited sentence next to the closest passages of its source** and answers `supported`, `partly_supported` or `not_supported`. With `ANTHROPIC_API_KEY` set, the judge is Claude Haiku 4.5. Without a key it uses `RuleJudge`, a word-overlap score that needs no model.
 4. **The verdict is mechanical.** Each blocking issue costs 12 points and each warning costs 2 (warnings capped at 20). An article passes with zero blocking issues and a score of at least 70.
 5. **It fails closed.** A failing article gets one fix pass on the flagged paragraphs, then the whole check runs again. If it still fails it goes to `needs_review` and is not published. If you disagree, you can publish anyway through the API with `{"force": true}`.
@@ -153,7 +163,7 @@ Set these in `.env` (see [.env.example](.env.example)). The main ones:
 
 | Variable | Needed | What it does |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | To write | Research, writing and the model judge. Without it only `check` works, with `RuleJudge`. |
+| `ANTHROPIC_API_KEY` | To write | Research, writing and the model judge. Without it, `paperboy check` still works (the free local check needs no key), and the self-host fact check uses `RuleJudge`. |
 | `POSTGRES_PASSWORD`, `PAPERBOY_DB_PASSWORD` | Yes | Database passwords. |
 | `APP_SECRET` | Yes | At least 24 characters. Signs OAuth state and email links. |
 | `PAPERBOY_ADMIN_EMAIL`, `PAPERBOY_ADMIN_PASSWORD` | Yes | The operator account. The password (8+ characters) approves CLI logins. |
@@ -179,6 +189,8 @@ Skill install for Claude Code, Cursor, Codex, OpenClaw and Hermes Agent: `npx sk
 Every command takes `--json`. Exit codes: 0 ok, 1 fact check failed or nothing published, 2 error.
 
 `connect`, `topics`, `write`, `check`, `publish`, `status`, `report`, `mcp`.
+
+`check` runs on your machine by default and needs no account. `--hosted` sends the draft to the server you connected to, through `/api/v1/fact-check` on your own self-host (the hosted service exposes its check at `/api/v1/check`, so `--hosted` does not work against it yet). Details and JSON shapes: [packages/cli/README.md](packages/cli/README.md). The REST API is in [docs/api.md](docs/api.md).
 
 
 ## What is in this repository

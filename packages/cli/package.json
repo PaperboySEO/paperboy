@@ -1,6 +1,6 @@
 {
   "name": "@paperboyseo/cli",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Command line interface for Paperboy, the open-source growth engine that reads Search Console, picks topics, writes articles and checks them against their sources, publishes and measures.",
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -15,12 +15,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/paperboyseo/paperboy.git",
+    "url": "git+https://github.com/PaperboySEO/paperboy.git",
     "directory": "packages/cli"
   },
   "homepage": "https://paperboyseo.com/docs/cli",
   "bugs": {
-    "url": "https://github.com/paperboyseo/paperboy/issues"
+    "url": "https://github.com/PaperboySEO/paperboy/issues"
   },
   "keywords": [
     "paperboy",

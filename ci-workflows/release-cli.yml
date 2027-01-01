@@ -1,5 +1,7 @@
 # Publishes @paperboyseo/cli to npm with provenance. Manual only: run it from the Actions tab after you have
 # added the NPM_TOKEN secret and checked the version in packages/cli/package.json.
+# Provenance is asked for here, with the --provenance flag (and id-token: write below), not in package.json, so that
+# `npm publish` from a laptop still works. The repository.url in package.json must match this GitHub repository.
 name: Release CLI
 on:
   workflow_dispatch:

@@ -6,7 +6,7 @@ Commands:
   connect [site-url]     Sign in (device flow) and optionally add a site + Search Console
   topics                 Pick topics worth writing, from Search Console data
   write                  Write, fact-check and (optionally) publish an article
-  check <url|file.md>    Look for each linked sentence and its numbers in the page it links to (exit 1 on HOLD). No account
+  check <url|file.md>    Look for each linked sentence and its numbers in one sentence of the page it links to (exit 1 on HOLD). No account
   publish <article-id>   Publish a drafted article
   status                 Show account, credits and site status
   report                 Search performance report for the site
@@ -39,4 +39,6 @@ Command options:
            --markdown         Render a markdown report on the server
 
 Exit codes: 0 ok (local check: NOTHING FLAGGED), 1 HOLD or hosted fact-check failed (or nothing published), 2 error.
+The local check does not judge meaning. FOUND IN SOURCE means the words and numbers are in one source sentence, so read that sentence.
+Anything it cannot settle is CHECK BY HAND. A sentence needs a link to be checked: write [text](url).
 Docs: https://paperboyseo.com/docs/cli`;
