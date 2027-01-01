@@ -2,6 +2,18 @@
 
 All notable changes. Dates are UTC.
 
+## 0.1.1 (2027-01-01)
+
+Name: Check without an account
+Headline: Keyless check
+
+- Keyless check: `npx @paperboyseo/cli check draft.md` now runs on your machine with no account, no key and no server. It fetches the page if you give a URL, reads each linked source and runs the open rule checks (numbers must be in the cited text, the rule judge compares key words, banned claims), then prints VERIFIED, MISMATCH or COULD NOT READ SOURCE for each linked sentence and ends in PASS or HOLD. A source that cannot be fetched is never counted as verified.
+- The keyless check is the rule check without a model. It cannot judge meaning or tone and cannot read pages that need JavaScript or a login. Exit codes are 0 PASS, 1 HOLD, 2 error, and `--json` prints one object.
+- Careful fetching: http and https only, private, loopback and link-local addresses refused (also after DNS and after redirects), 3 MB and 15 second limits, at most 20 sources per run, user agent `paperboy-cli`. Printed text has control characters escaped.
+- New flags: `--local` (run the keyless check even when signed in) and `--banned <file>`. Signed-in `check` is unchanged and still calls `/api/v1/fact-check` on your own server.
+- The CLI now ships as one bundled file that includes the small part of the engine it uses, so the package still has no runtime dependencies.
+- Engine: the rule checks, verdict assembly and claim mapping moved into `rules.ts`, `claims.ts` and `local.ts` (no model or zod needed); `checkArticle` behaves as before. A sentence that several blocking issues quote is now reported once.
+
 ## 0.1.0 (2026-10-31)
 
 Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).

@@ -30,10 +30,13 @@ export interface SourceRead {
   reason?: string;
 }
 
-export const LIMITS_NOTE =
-  'This is the rule check, run on your machine with no model and no account. It looks numbers up in the pages you link and compares key words. ' +
-  'It cannot judge meaning or tone, so a source can share the words and still disagree, and it cannot read pages that need JavaScript or a login. ' +
-  `The full check, and the writing: ${FULL_CHECK_URL}`;
+const LIMITS_LINES = [
+  'This is the rule check, run on your machine with no model and no account. It looks numbers up',
+  'in the pages you link and compares key words. It cannot judge meaning or tone, so a source can',
+  'share the words and still disagree, and it cannot read pages that need JavaScript or a login.',
+  `The full check, and the writing: ${FULL_CHECK_URL}`,
+];
+export const LIMITS_NOTE = LIMITS_LINES.join(' ');
 
 const LABEL: Record<LocalStatus, string> = {
   verified: 'VERIFIED',
@@ -220,8 +223,9 @@ export async function localCheck(ctx: Context): Promise<number> {
     out.line();
     const why = cited.length === 0 ? 'nothing with a link could be checked' : `${verified} of ${cited.length} linked sentence${cited.length === 1 ? '' : 's'} verified`;
     out.line(`${pass ? s.green('PASS') : s.red('HOLD')}: ${why}`);
+    if (claims.some((c) => c.status === 'weak_match')) out.line(s.dim('WEAK MATCH: the source shares only part of the wording. Say it closer to what the source says, or link a closer page.'));
     out.line();
-    out.line(s.dim(LIMITS_NOTE));
+    for (const l of LIMITS_LINES) out.line(s.dim(l));
   });
   return pass ? 0 : 1;
 }

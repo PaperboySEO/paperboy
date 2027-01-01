@@ -16,9 +16,42 @@
 
 </div>
 
-**Try it now, no account and no key:** the [free article checker](https://paperboyseo.com/tools/article-check) runs ten structure checks on any blog post URL (author, sources for numbers, dates, headings and more). It does not check claims against sources. That is what this repository does, see below.
+```bash
+npx @paperboyseo/cli check draft.md
+```
 
-To fact check a draft or a live page with the CLI, run your own server: `npx @paperboyseo/cli check <url>` needs a server to talk to, so follow the [quickstart](#quickstart) first. Without one it stops with "Not signed in".
+No account, no key, no server. It reads the links in your draft, fetches each source and looks every number up in the text it finds. With this `draft.md`:
+
+```text
+# Mount Everest facts
+
+Mount Everest is 8,848 m above sea level, according to [Wikipedia](https://en.wikipedia.org/wiki/Mount_Everest).
+
+The mountain is about 9,100 m tall, says [the same article](https://en.wikipedia.org/wiki/Mount_Everest).
+```
+
+the output (real, not edited; the exit code is 1 on HOLD, 0 on PASS and 2 on an error) is:
+
+```text
+Paperboy check (rule check, no model): draft.md
+Read 1 of 1 linked source.
+
+  VERIFIED              Mount Everest is 8,848 m above sea level, according to Wikipedia.
+                        source: https://en.wikipedia.org/wiki/Mount_Everest
+  MISMATCH              The mountain is about 9,100 m tall, says the same article.
+                        9,100 does not appear in the linked source. | source: https://en.wikipedia.org/wiki/Mount_Everest
+
+HOLD: 1 of 2 linked sentences verified
+
+This is the rule check, run on your machine with no model and no account. It looks numbers up
+in the pages you link and compares key words. It cannot judge meaning or tone, so a source can
+share the words and still disagree, and it cannot read pages that need JavaScript or a login.
+The full check, and the writing: https://paperboyseo.com/?utm_source=cli
+```
+
+It needs Node 22 or newer and an internet connection. It runs the open rule checks from this repository with no model, so it does not judge meaning. A source it cannot fetch is never counted as verified. It works on a live page too: `npx @paperboyseo/cli check https://your-site.com/post`. Add `--json` for machine output.
+
+Also free, no account: the [article checker](https://paperboyseo.com/tools/article-check) runs ten structure checks on any blog post URL (author, sources for numbers, dates, headings and more). It does not check claims against sources; the command above does.
 
 ## What it is
 
@@ -52,7 +85,7 @@ Drive it with the CLI, published to npm as `@paperboyseo/cli` (Node 22 or newer)
 npm install -g @paperboyseo/cli   # or run any command with: npx @paperboyseo/cli --help
 
 paperboy connect https://your-site.com --self-host http://localhost:3000
-paperboy check https://your-site.com/some-article   # fact check any live page on your server; no Anthropic key needed (uses RuleJudge)
+paperboy check https://your-site.com/some-article   # fact check any live page; signed in it uses your server, no Anthropic key needed (RuleJudge)
 paperboy topics                                      # what it would write next, and why
 paperboy write --wait                                # research, write, fact check; waits for your OK, or is held if it fails
 paperboy publish <article-id>                        # publish a passed article to the site's target
@@ -87,10 +120,10 @@ flowchart TD
 
 What it cannot do: it cannot tell whether a source is right, only whether the article says what the source says. `RuleJudge` is a baseline and will accept a paraphrase that overlaps the source's wording. Full method: [docs/fact-check.md](docs/fact-check.md).
 
-You can run the check on any page or draft, against the server you connected to:
+You can run the check on any page or draft. Not signed in, it runs locally on your machine (the rule check above). Signed in to your own server, it runs there:
 
 ```bash
-paperboy check draft.md      # exit code 0 on pass, 1 on hold, so it works in CI
+paperboy check draft.md      # exit code 0 on pass, 1 on hold, 2 on error, so it works in CI
 paperboy check https://example.com/blog/post
 ```
 
@@ -142,7 +175,6 @@ Every command takes `--json`. Exit codes: 0 ok, 1 fact check failed or nothing p
 
 `connect`, `topics`, `write`, `check`, `publish`, `status`, `report`, `mcp`.
 
-Known issue in 0.1.0: `paperboy check` always needs a server and a key. Pointed at the hosted API it does not work yet, because it calls `/api/v1/fact-check` and the hosted route is `/api/v1/check`. Use it with your self-host. See [packages/cli/README.md](packages/cli/README.md) and [docs/api.md](docs/api.md).
 
 ## What is in this repository
 

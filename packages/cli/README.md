@@ -2,7 +2,7 @@
 
 The command line for [Paperboy](https://paperboyseo.com), the open-source growth engine. Paperboy reads your Google Search Console data, picks topics worth writing, writes and fact-checks articles, publishes them and measures the result. This CLI drives all of that from your terminal or from CI.
 
-- Zero runtime dependencies, Node 22 or newer.
+- Zero runtime dependencies, Node 22 or newer. `npx @paperboyseo/cli check draft.md` works with no account and no key.
 - Works against the hosted service (`https://paperboyseo.com`) or your own self-hosted instance.
 - Every command has a stable `--json` mode.
 
@@ -74,10 +74,30 @@ Starts an article job. `--topic` takes a topic id from `paperboy topics`, or fre
 ### check
 
 ```sh
-paperboy check <url|file.md> [--sources sources.txt]
+paperboy check <url|file.md> [--json] [--banned banned.txt] [--local] [--sources sources.txt]
 ```
 
-Fact-checks a live URL or a local markdown file. `--sources` is a text file with one extra source URL per line (blank lines and lines starting with `#` are ignored). Claims are reported as VERIFIED, HELD, UNSUPPORTED or MISMATCH. The exit code is 0 when the check passes and 1 when it does not, so it drops straight into CI:
+Checks every claim that carries a link in a live URL or a local markdown file, and ends in PASS or HOLD.
+
+**Not signed in (no account, no key, no server).** The check runs on your machine. It fetches the page if you gave a URL, pulls out the sentences that link somewhere, fetches each linked source and runs the open rule checks from `packages/engine/src/lib/quality`: a number in a cited sentence must appear in the text it links, the rule judge compares the sentence's key words with the best passages of the source, and banned claims are matched. Each sentence is reported as VERIFIED, MISMATCH or COULD NOT READ SOURCE (plus WEAK MATCH when the wording only partly overlaps the source, NUMBER WITHOUT SOURCE and BANNED CLAIM). A source that cannot be fetched is never counted as verified. PASS needs every linked sentence verified and nothing else blocking; a draft with no links at all is a HOLD, because nothing was checked.
+
+```sh
+npx @paperboyseo/cli check draft.md
+```
+
+It is the rule check without a model. It cannot judge meaning or tone, so a source can share the words and still disagree, and it cannot read pages that need JavaScript or a login. `--banned` is a text file of claims you never want made, one per line. `--sources` is only used by the signed-in check and is ignored here. `--local` forces this local check even when you are signed in.
+
+Fetching is careful: http and https only, no private, loopback or link-local addresses (checked on the address, after DNS, at connect time and after every redirect), at most 5 redirects, 3 MB per page, 15 seconds per request, at most 20 sources per run, user agent `paperboy-cli`. Printed text has control characters escaped.
+
+**Signed in** (`paperboy connect`, `--api-key` or `PAPERBOY_API_KEY`). The check runs on the server you connected to, through `POST /api/v1/fact-check`, which your self-hosted server provides. `--sources` is a text file with one extra source URL per line (blank lines and lines starting with `#` are ignored). The hosted service exposes its check as `/api/v1/check` instead, so point a signed-in `check` at your own server, or run it without a key.
+
+Exit codes: 0 PASS, 1 HOLD (or a failed check), 2 error (missing file, unreadable page, bad usage). With `--json` one object is printed, for example:
+
+```json
+{"ok":true,"command":"check","data":{"mode":"local","model_used":false,"verdict":"HOLD","pass":false,"claims_total":2,"claims_verified":1,"checks":[{"claim":"...","status":"verified","source":"https://..."}],"sources":[{"url":"https://...","read":true}],"note":"..."}}
+```
+
+Statuses in local mode: `verified`, `mismatch`, `could_not_read`, `weak_match`, `no_source`, `banned_claim`, `unlinked`. In CI:
 
 ```sh
 paperboy check docs/launch-post.md || exit 1
@@ -143,8 +163,8 @@ Failure:
 
 | Code | Meaning |
 | ---- | ------- |
-| 0 | Success (for `check`: the fact-check passed) |
-| 1 | `check` did not pass, or `publish` did not publish |
+| 0 | Success (for `check`: PASS) |
+| 1 | `check` did not pass (HOLD), or `publish` did not publish |
 | 2 | Error: bad usage, network or API error, job failure |
 
 In `--json` mode a failing `check` still prints `"ok": true` (the command ran) with `data.pass` set to `false`, and exits 1.
