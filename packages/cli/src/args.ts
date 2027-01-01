@@ -20,6 +20,7 @@ export const OPTIONS = {
   sources: { type: 'string' },
   banned: { type: 'string' },
   local: { type: 'boolean' },
+  hosted: { type: 'boolean' },
   days: { type: 'string' },
   markdown: { type: 'boolean' },
 } as const;

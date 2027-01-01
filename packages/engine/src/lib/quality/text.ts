@@ -20,7 +20,9 @@ export type Sentence = {
   leadLinks: string[];
 };
 
-const LINK = /\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g;
+// The text part cannot hold a bracket, and the address holds no bracket (except an IPv6 host) and at most one level of balanced parentheses
+// ("https://en.wikipedia.org/wiki/Python_(programming_language)"). Both keep matching linear on bracket-heavy input.
+const LINK = /\[([^\[\]]*)\]\((https?:\/\/(?:\[[0-9a-fA-F:.]{2,45}\]|(?=[^()\s\[\]]))(?:[^()\s\[\]]|\([^()\s\[\]]*\))*)\)/g;
 
 export const EXAMPLE = /\b(for example|for instance|say (a|an|you|your|the|it)|let'?s say|imagine|suppose|made[- ]up|hypothetical|illustrat|e\.g\.|example,? not real|example only)\b/i;
 /** Labels that switch a whole section into "made-up example" mode (stricter than EXAMPLE, which also matches "for example"). */

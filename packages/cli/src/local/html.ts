@@ -49,7 +49,10 @@ export function absoluteHttp(href: string, base: string): string | undefined {
     const u = new URL(href.trim(), base);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return undefined;
     u.hash = '';
-    return u.toString().replace(/\)/g, '%29').replace(/\s/g, '%20');
+    const full = u.toString();
+    const cut = full.indexOf('/', full.indexOf('//') + 2);
+    const tail = cut < 0 ? '' : full.slice(cut);
+    return (cut < 0 ? full : full.slice(0, cut)) + tail.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\[/g, '%5B').replace(/\]/g, '%5D').replace(/\s/g, '%20');
   } catch {
     return undefined;
   }
@@ -67,17 +70,22 @@ export function htmlToMarkdown(html: string, baseUrl: string, opts: { whole?: bo
   const blocks: string[] = [];
   let buf = '';
   let prefix = '';
-  let linkStart = -1;
+  // The text before an open link is parked here, so closing a link never copies the whole buffer (many links stay linear).
+  let inLink = false;
+  let preLink = '';
   let linkHref: string | undefined;
   let inRow = false;
   let skipName = '';
   let skipDepth = 0;
   const flush = (): void => {
+    if (inLink) {
+      buf = preLink + buf;
+      inLink = false;
+    }
     const text = buf.replace(/\s+/g, ' ').trim();
     if (text.length >= 2 || (text && prefix.startsWith('#'))) blocks.push(`${prefix}${text}`);
     buf = '';
     prefix = '';
-    linkStart = -1;
   };
   // Square brackets in page text would read as link syntax to the sentence splitter, so they become round ones.
   const addText = (t: string): void => {
@@ -129,13 +137,17 @@ export function htmlToMarkdown(html: string, baseUrl: string, opts: { whole?: bo
     }
     if (name === 'a') {
       if (!closing) {
-        linkStart = buf.length;
+        if (inLink) buf = preLink + buf; // an unclosed link before this one stays plain text
+        preLink = buf;
+        buf = '';
+        inLink = true;
         linkHref = attr(attrs, 'href');
-      } else if (linkStart >= 0) {
-        const text = buf.slice(linkStart).replace(/\s+/g, ' ').trim();
+      } else if (inLink) {
+        const text = buf.replace(/\s+/g, ' ').trim();
         const href = linkHref ? absoluteHttp(linkHref, baseUrl) : undefined;
-        buf = buf.slice(0, linkStart) + (href && text ? `[${text}](${href})` : text);
-        linkStart = -1;
+        buf = preLink + (href && text ? `[${text}](${href})` : text);
+        preLink = '';
+        inLink = false;
       }
       continue;
     }
@@ -167,7 +179,7 @@ export function htmlToMarkdown(html: string, baseUrl: string, opts: { whole?: bo
 
 /** Markdown without its link syntax: what a reader sees. */
 export function markdownToText(md: string): string {
-  return md.replace(/\[([^\]]*)\]\(https?:\/\/[^)\s]+\)/g, '$1');
+  return md.replace(/\[([^\[\]]*)\]\(https?:\/\/(?:\[[0-9a-fA-F:.]{2,45}\]|(?=[^()\s\[\]]))(?:[^()\s\[\]]|\([^()\s\[\]]*\))*\)/g, '$1');
 }
 
 export function htmlToText(html: string, baseUrl: string): string {

@@ -24,10 +24,12 @@ function readText(path: string, what: string): string {
 export async function check(ctx: Context): Promise<number> {
   const { out, flags } = ctx;
   const target = ctx.args[0];
-  if (!target) throw new CliError('usage', 'Usage: paperboy check <url|file.md> [--sources file] [--banned file] [--local]');
+  if (!target) throw new CliError('usage', 'Usage: paperboy check <url|file.md> [--banned file] [--hosted [--sources file]]');
 
-  // No account, no key, no server: run the open rule checks on this machine.
-  if (flags.local || !ctx.settings.apiKey) return localCheck(ctx);
+  // The default is the local check, also when an API key is saved: nothing leaves this machine. --local is accepted and changes nothing.
+  if (!flags.hosted) return localCheck(ctx);
+  if (!ctx.settings.apiKey) throw new CliError('auth', '--hosted needs an API key. Run `paperboy connect`, or drop --hosted to check on this machine.');
+  out.info(`Sending this draft to ${ctx.settings.baseUrl} for the hosted fact-check (--hosted). Drop --hosted to keep it on this machine.`);
 
   const body: Record<string, unknown> = /^https?:\/\//i.test(target) ? { url: target } : { markdown: readText(target, 'file') };
   if (flags.sources) {

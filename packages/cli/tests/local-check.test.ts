@@ -41,13 +41,13 @@ const POST = 'https://reports.example.org/median-reply';
 const GOOD = page('The median first reply time fell to 4 hours in 2026 across all the support teams we surveyed for this report.');
 
 describe('local check (no account)', () => {
-  it('marks a number that is in the linked source as VERIFIED and exits 0', async () => {
+  it('finds a sentence and its numbers in the linked source, says FOUND IN SOURCE and exits 0', async () => {
     const s = site({ [POST]: GOOD });
     const f = draft('ok.md', `# Reply times\n\nMedian first reply time fell to 4 hours in 2026 across the teams surveyed, according to [the report](${POST}).\n`);
     const r = await cli(['check', f], { fetch: s.fetch, env: {} });
     expect(r.code).toBe(0);
-    expect(r.stdout).toContain('VERIFIED');
-    expect(r.stdout).toContain('PASS: 1 of 1 linked sentence verified');
+    expect(r.stdout).toContain('FOUND IN SOURCE');
+    expect(r.stdout).toContain('NOTHING FLAGGED: 1 of 1 linked sentences were found in their source.');
     expect(r.stdout).toContain('no model');
     expect(r.stdout).toContain('https://paperboyseo.com/?utm_source=cli');
     expect(s.calls.map((c) => c.url)).toEqual([POST]);
@@ -58,8 +58,8 @@ describe('local check (no account)', () => {
     const s = site({ [POST]: GOOD });
     const f = draft('once.md', `Median first reply time fell to 4 hours in 2026 across the teams surveyed, according to [the report](${POST}).\n`);
     const r = await cli(['check', f], { fetch: s.fetch, env: {} });
-    expect(r.stdout.match(/rule check, run on your machine/g)).toHaveLength(1);
-    expect(r.stdout).toContain('cannot judge meaning or tone');
+    expect(r.stdout.match(/This check runs on your machine/g)).toHaveLength(1);
+    expect(r.stdout).toContain('does not judge meaning');
   });
 
   it('marks a number that is not in the linked source as MISMATCH and exits 1', async () => {
@@ -67,11 +67,11 @@ describe('local check (no account)', () => {
     const f = draft('wrong.md', `Median first reply time fell to 47 hours in 2026 across the teams surveyed, according to [the report](${POST}).\n`);
     const r = await cli(['check', f], { fetch: s.fetch, env: {} });
     expect(r.code).toBe(1);
-    expect(r.stdout).toContain('MISMATCH');
+    expect(r.stdout).toContain('NOT IN SOURCE');
     expect(r.stdout).toContain('47 does not appear in the linked source');
-    expect(r.stdout).toContain('HOLD: 0 of 1 linked sentence verified');
+    expect(r.stdout).toContain('HOLD: 0 of 1 linked sentences were found in their source.');
     expect(r.stdout).not.toContain('VERIFIED');
-    expect(r.stdout.match(/MISMATCH/g)).toHaveLength(1);
+    expect(r.stdout.match(/NOT IN SOURCE/g)).toHaveLength(1);
   });
 
   it('never counts a source that cannot be fetched as verified', async () => {
@@ -129,8 +129,8 @@ describe('local check (no account)', () => {
     const r = await cli(['check', f], { fetch: s.fetch, env: {} });
     expect(r.code).toBe(1);
     expect(r.stdout).toContain('No sentence with a link was found');
-    expect(r.stdout).toContain('HOLD: nothing with a link could be checked');
-    expect(r.stdout).not.toContain('PASS');
+    expect(r.stdout).toContain('HOLD: nothing with a link could be compared.');
+    expect(r.stdout).not.toContain('NOTHING FLAGGED');
     expect(s.calls).toEqual([]);
   });
 
@@ -143,7 +143,7 @@ describe('local check (no account)', () => {
     expect(r.json()).toMatchObject({
       ok: true,
       command: 'check',
-      data: { mode: 'local', model_used: false, verdict: 'PASS', pass: true, claims_total: 1, claims_verified: 1, checks: [{ status: 'verified', source: POST }], sources: [{ url: POST, read: true }] },
+      data: { mode: 'local', model_used: false, verdict: 'NOTHING FLAGGED', pass: true, claims_total: 1, claims_found: 1, checks: [{ status: 'found', source: POST }], sources: [{ url: POST, read: true }] },
     });
     expect(r.json().data.note).toContain('utm_source=cli');
   });
@@ -170,7 +170,7 @@ describe('local check (no account)', () => {
     expect(r.code).toBe(0);
     expect(s.calls.map((c) => c.url)).toEqual(['https://blog.example.com/post', POST]);
     expect(r.stdout).toContain('Read 1 of 1 linked source.');
-    expect(r.stdout).toContain('PASS: 1 of 1 linked sentence verified');
+    expect(r.stdout).toContain('NOTHING FLAGGED: 1 of 1 linked sentences were found in their source.');
     expect(r.stdout).not.toContain('pricing');
   });
 
@@ -208,9 +208,18 @@ describe('local check (no account)', () => {
     expect(r.stdout).not.toContain('Not signed in');
     expect(s.calls.every((c) => !c.url.includes('/api/v1/'))).toBe(true);
     const signed = site({ 'https://paperboyseo.com/api/v1/fact-check': { type: 'application/json', body: JSON.stringify({ pass: true, claims_total: 1, claims_verified: 1, checks: [{ claim: 'c', status: 'verified' }] }) } });
-    const r2 = await cli(['check', f], { fetch: signed.fetch, env: { PAPERBOY_API_KEY: 'pb_live_test_key_000000' } });
+    // A saved key does not change the default: the check stays on this machine.
+    const local = await cli(['check', f], { fetch: signed.fetch, env: { PAPERBOY_API_KEY: 'pb_live_test_key_000000' } });
+    expect(local.stdout).toContain('FOUND IN SOURCE');
+    expect(signed.calls.some((c) => c.url.includes('/api/v1/'))).toBe(false);
+    // --local is accepted and changes nothing.
+    const localFlag = await cli(['check', f, '--local'], { fetch: signed.fetch, env: { PAPERBOY_API_KEY: 'pb_live_test_key_000000' } });
+    expect(localFlag.stdout).toBe(local.stdout);
+    // Only --hosted sends the draft, and it says where.
+    const r2 = await cli(['check', f, '--hosted'], { fetch: signed.fetch, env: { PAPERBOY_API_KEY: 'pb_live_test_key_000000' } });
     expect(r2.code).toBe(0);
-    expect(signed.calls.map((c) => c.url)).toEqual(['https://paperboyseo.com/api/v1/fact-check']);
+    expect(r2.stderr + r2.stdout).toContain('Sending this draft to https://paperboyseo.com');
+    expect(signed.calls.map((c) => c.url).filter((u) => u.includes('/api/v1/'))).toEqual(['https://paperboyseo.com/api/v1/fact-check']);
   });
 
   it('reads banned claims from --banned', async () => {
@@ -241,8 +250,8 @@ describe('local check: calendar dates', () => {
       for (const so of sources) {
         const r = await run(`d${n++}.md`, sentence(c), so);
         expect(r.code, `${c} vs ${so}\n${r.stdout}`).toBe(0);
-        expect(r.stdout).toContain('VERIFIED');
-        expect(r.stdout).toContain('PASS: 1 of 1 linked sentence verified');
+        expect(r.stdout).toContain('FOUND IN SOURCE');
+        expect(r.stdout).toContain('NOTHING FLAGGED: 1 of 1 linked sentences were found in their source.');
         expect(r.stdout).not.toMatch(/does not appear/);
       }
     }
@@ -252,10 +261,10 @@ describe('local check: calendar dates', () => {
     for (const [i, c] of ['on October 25', 'on Oct. 25', 'on 25 October', 'on October 25, 2026', 'on 2026-10-25', 'on 10/25/2026'].entries()) {
       const r = await run(`absent${i}.md`, sentence(c), 'on November 3, 2026');
       expect(r.code, r.stdout).toBe(1);
-      expect(r.stdout).toContain('MISMATCH');
+      expect(r.stdout).toContain('NOT IN SOURCE');
       expect(r.stdout).toMatch(/The date .+ does not appear in the linked source/);
       expect(r.stdout).not.toContain('VERIFIED');
-      expect(r.stdout).toContain('HOLD: 0 of 1 linked sentence verified');
+      expect(r.stdout).toContain('HOLD: 0 of 1 linked sentences were found in their source.');
     }
     const r = await run('year.md', sentence('on October 25, 2026'), 'on October 25, 2025');
     expect(r.code).toBe(1);
@@ -268,7 +277,7 @@ describe('local check: calendar dates', () => {
     expect(r.stdout).not.toMatch(/(?<!October )25 does not appear/);
     const j = (await cli(['check', draft('nonum2.md', `# Summit\n\n${sentence('on October 25')}\n`), '--json'], { fetch: site({ [SUMMIT]: summit('on 25 October 2026') }).fetch, env: {} })).json().data;
     expect(j.checks).toHaveLength(1);
-    expect(j.checks[0].status).toBe('verified');
+    expect(j.checks[0].status).toBe('found');
   });
 
   it('checks a date range as one range', async () => {
@@ -302,14 +311,14 @@ describe('local check: calendar dates', () => {
       const f = draft(`num${i}.md`, `# Survey\n\n${text} [the survey](${SUMMIT}).\n`);
       const r = await cli(['check', f], { fetch: s.fetch, env: {} });
       expect(r.code, r.stdout).toBe(1);
-      expect(r.stdout, text).toContain('MISMATCH');
+      expect(r.stdout, text).toContain('NOT IN SOURCE');
       expect(r.stdout, text).toContain(expected);
       expect(r.stdout).not.toContain('VERIFIED');
     }
     const ok = site({ [SUMMIT]: page('The survey found that 25 percent of the users left the service in May, and 12 percent stayed with the company.') });
     const r = await cli(['check', draft('pct-ok.md', `# Survey\n\nIn May 25 percent of the users left the service, according to [the survey](${SUMMIT}).\n`)], { fetch: ok.fetch, env: {} });
     expect(r.code, r.stdout).toBe(0);
-    expect(r.stdout).toContain('VERIFIED');
+    expect(r.stdout).toContain('FOUND IN SOURCE');
   });
 
   it('does not let the day of a date in the source stand in for a percentage', async () => {
@@ -328,7 +337,7 @@ describe('local check: calendar dates', () => {
     expect(note.status).toBe('unlinked');
     expect(note.note).toBe('The date October 5, 2026 has no source link.');
     expect(j.claims_total).toBe(1);
-    expect(j.claims_verified).toBe(1);
+    expect(j.claims_found).toBe(1);
   });
 });
 

@@ -1,27 +1,31 @@
-// `paperboy check` with no account: read the draft (or the page), read every source it links, and run the open rule
-// checks from packages/engine on this machine. No model, no server, no key.
+// `paperboy check` on this machine: read the draft (or the page), read every page it links, and look for each linked
+// sentence and its numbers in the page it links to. No model, no server, no key, and no judgment of meaning.
 import { readFileSync, statSync } from 'node:fs';
 import { lookup } from 'node:dns/promises';
-import { checkArticleLocal } from '../../../engine/src/lib/quality/local';
-import { verdictToChecks, type ClaimCheck } from '../../../engine/src/lib/quality/claims';
-import { sentences } from '../../../engine/src/lib/quality/text';
-import type { QualitySource, Verdict } from '../../../engine/src/lib/quality/types';
+import { ruleChecks } from '../../../engine/src/lib/quality/rules';
+import { CALC, sameUrl, sentences, type Sentence } from '../../../engine/src/lib/quality/text';
+import { NO_EDITORIAL, type QualitySource } from '../../../engine/src/lib/quality/types';
 import type { Context } from '../context.js';
 import { CliError } from '../errors.js';
 import { clean } from './clean.js';
+import { SourceIndex, bestOf, type Comparison } from './compare.js';
+import { MAX_LINE, prepareDraft } from './draft.js';
 import { htmlToMarkdown, htmlToText, pageTitle, wholePageText } from './html.js';
+import { extractNumbers } from './numbers.js';
 import { FetchProblem, MAX_BYTES, fetchTransport, safeGet, type FetchPolicy } from './safe-fetch.js';
 
 export const MAX_SOURCES = 20;
 export const FULL_CHECK_URL = 'https://paperboyseo.com/?utm_source=cli';
 
-export type LocalStatus = 'verified' | 'mismatch' | 'could_not_read' | 'weak_match' | 'no_source' | 'banned_claim' | 'unlinked';
+export type LocalStatus = 'found' | 'not_in_source' | 'check_by_hand' | 'could_not_read' | 'not_checked' | 'no_source' | 'banned_claim' | 'unlinked';
 
 export interface LocalClaim {
   claim: string;
   status: LocalStatus;
   source?: string;
   note?: string;
+  /** The closest sentence of the source, shortened. */
+  closest_source_sentence?: string;
 }
 
 export interface SourceRead {
@@ -31,27 +35,28 @@ export interface SourceRead {
 }
 
 const LIMITS_LINES = [
-  'This is the rule check, run on your machine with no model and no account. It looks numbers up',
-  'in the pages you link and compares key words. It cannot judge meaning or tone, so a source can',
-  'share the words and still disagree, and it cannot read pages that need JavaScript or a login.',
+  'This check runs on your machine with no model and no account. It looks for each linked sentence and its numbers',
+  'in the page it links to, and shows you the closest source sentence. It does not judge meaning: a source can share',
+  'the words and still disagree, so read the two side by side. It cannot read pages that need JavaScript or a login.',
   `The full check, and the writing: ${FULL_CHECK_URL}`,
 ];
 export const LIMITS_NOTE = LIMITS_LINES.join(' ');
 
 const LABEL: Record<LocalStatus, string> = {
-  verified: 'VERIFIED',
-  mismatch: 'MISMATCH',
+  found: 'FOUND IN SOURCE',
+  not_in_source: 'NOT IN SOURCE',
+  check_by_hand: 'CHECK BY HAND',
   could_not_read: 'COULD NOT READ SOURCE',
-  weak_match: 'WEAK MATCH',
+  not_checked: 'NOT CHECKED',
   no_source: 'NUMBER WITHOUT SOURCE',
   banned_claim: 'BANNED CLAIM',
   unlinked: 'NO LINK (NOTE)',
 };
 
-/** Statuses for a sentence that cites a source. Only these count toward "N of M verified". */
-const CITED: LocalStatus[] = ['verified', 'mismatch', 'could_not_read', 'weak_match'];
-/** Statuses that keep the result at HOLD. A note about an unlinked claim does not. */
-const BLOCKING: LocalStatus[] = ['mismatch', 'could_not_read', 'weak_match', 'no_source', 'banned_claim'];
+/** Statuses for a sentence that is checked against a link. Only these count in "n of n linked sentences". */
+const CITED: LocalStatus[] = ['found', 'not_in_source', 'check_by_hand', 'could_not_read', 'not_checked'];
+/** Everything except a found sentence and a note about an unlinked claim keeps the result at HOLD. */
+const BLOCKING: LocalStatus[] = ['not_in_source', 'check_by_hand', 'could_not_read', 'not_checked', 'no_source', 'banned_claim'];
 
 const hostOf = (u: string): string => {
   try {
@@ -103,41 +108,6 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R
   return out;
 }
 
-function withoutNoise(v: Verdict): Verdict {
-  // House style and voice are not fact checks, and this check has no customer voice to compare with.
-  return { ...v, checks: v.checks.filter((c) => c.id !== 'house_style' && c.id !== 'voice_drift') };
-}
-
-/** Maps the engine's claim checks to what this command prints. A source that was not read is never VERIFIED. */
-export function toLocalClaims(checks: ClaimCheck[], ownHost: string, unreadable: Map<string, string>): LocalClaim[] {
-  const out: LocalClaim[] = [];
-  for (const c of checks) {
-    const item = (status: LocalStatus, note?: string): void => {
-      out.push({ claim: c.claim, status, ...(c.source ? { source: c.source } : {}), ...(note ? { note } : {}) });
-    };
-    if (c.source && unreadable.has(c.source) && c.status !== 'mismatch') {
-      item('could_not_read', unreadable.get(c.source));
-    } else if (c.status === 'verified') {
-      if (!c.source) {
-        if (c.note) item('unlinked', c.note);
-        continue; // a plain sentence nothing cites
-      }
-      if (ownHost && hostOf(c.source) === ownHost) continue; // a link to the page's own site is not a citation
-      if (c.note?.startsWith('The source only partly supports this.')) item('weak_match', c.note);
-      else item('verified');
-    } else if (c.status === 'mismatch') {
-      item('mismatch', c.note);
-    } else if (c.status === 'unsupported') {
-      item('no_source', c.note);
-    } else if (c.note?.includes('banned')) {
-      item('banned_claim', c.note);
-    } else {
-      item('mismatch', c.note);
-    }
-  }
-  return out;
-}
-
 function renderSentence(text: string, max = 200): string {
   const s = clean(text.replace(/\s+/g, ' ').trim());
   return s.length > max ? `${s.slice(0, max - 3)}...` : s;
@@ -169,8 +139,10 @@ export async function localCheck(ctx: Context): Promise<number> {
   }
   const bannedClaims = flags.banned ? readLocalFile(flags.banned, 'banned claims file').split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '' && !l.startsWith('#')) : [];
 
-  const list = sentences(markdown);
-  const wanted = [...new Set(list.flatMap((s) => s.links))].filter((u) => !ownHost || hostOf(u) !== ownHost);
+  const prepared = prepareDraft(markdown);
+  const list = sentences(prepared.markdown);
+  const externalLinks = (x: Sentence): string[] => x.links.filter((u) => !ownHost || hostOf(u) !== ownHost);
+  const wanted = [...new Set(list.flatMap(externalLinks))];
   const picked = wanted.slice(0, MAX_SOURCES);
   const unreadable = new Map<string, string>();
   const skipped = wanted.slice(MAX_SOURCES);
@@ -179,16 +151,68 @@ export async function localCheck(ctx: Context): Promise<number> {
   const read = await mapLimit(picked, 4, (u) => readSource(u, policy));
   for (const r of read) if (!r.read) unreadable.set(r.url, r.reason ?? 'could not be read');
   const usable: QualitySource[] = read.filter((r) => r.read).map((r) => ({ url: r.url, text: r.text, ...(r.title ? { title: r.title } : {}) }));
+  const indexes = new Map<string, SourceIndex>();
+  for (const u of usable) indexes.set(u.url, new SourceIndex(u.url, u.text));
 
-  const verdict = withoutNoise(checkArticleLocal({
-    article: { title: title || 'Untitled', bodyMarkdown: markdown },
+  // Rule results that are not about a link: numbers with no source, notes about unlinked claims, banned claims.
+  const rules = ruleChecks({
+    article: { title: title || 'Untitled', bodyMarkdown: prepared.markdown },
     sources: usable,
     ownHosts: ownHost ? [ownHost] : [],
     bannedClaims,
-  }));
-  const claims = toLocalClaims(verdictToChecks(verdict, markdown, { unreadable }), ownHost, unreadable);
+  }, list);
+  void NO_EDITORIAL;
+  const clip = (t: string): string => (t.length > 220 ? `${t.slice(0, 219)}\u2026` : t);
+  const engineFor = new Map<string, { status: LocalStatus; note: string }>();
+  for (const i of rules.unsourced) engineFor.set(i.quote, { status: 'unlinked', note: i.problem });
+  for (const i of rules.stats) if (!i.sourceUrl) engineFor.set(i.quote, { status: 'no_source', note: i.problem });
+
+  const claims: LocalClaim[] = [];
+  const judge = (s: Sentence, urls: string[], prefix = ''): void => {
+    const claim = s.text.length > 240 ? `${s.text.slice(0, 239)}\u2026` : s.text;
+    const comps: Comparison[] = [];
+    const dead: string[] = [];
+    for (const u of urls) {
+      const idx = [...indexes.entries()].find(([k]) => sameUrl(k, u))?.[1];
+      if (idx) comps.push(idx.compare(s.text));
+      else dead.push(u);
+    }
+    const first = urls[0] as string;
+    if (!comps.length) {
+      const why = unreadable.get(dead[0] as string) ?? 'could not be read';
+      claims.push({ claim, status: 'could_not_read', source: dead[0] as string, note: `${prefix}${why}` });
+      return;
+    }
+    const best = bestOf(comps);
+    if (best.outcome !== 'found' && dead.length) {
+      const why = unreadable.get(dead[0] as string) ?? 'could not be read';
+      claims.push({ claim, status: 'could_not_read', source: dead[0] as string, note: `${prefix}One of the linked sources could not be read: ${why}`, ...(best.closest ? { closest_source_sentence: best.closest } : {}) });
+      return;
+    }
+    const status: LocalStatus = best.outcome === 'found' ? 'found' : best.outcome;
+    const note = [prefix.trim(), ...best.reasons].filter(Boolean).join(' ');
+    claims.push({ claim, status, source: best.source || first, ...(note ? { note } : {}), ...(best.closest ? { closest_source_sentence: best.closest } : {}) });
+  };
+
+  for (const s of list) {
+    const own = externalLinks(s);
+    if (own.length) { judge(s, [...new Set(own)]); continue; }
+    const hasNumber = (() => { const e = extractNumbers(s.text); return e.numbers.length > 0 || e.dates.length > 0; })();
+    if (hasNumber && !s.isOpinion && !s.isExample && !CALC.test(s.text)) {
+      // A number in a paragraph (or list or table) whose link stands on another sentence is checked against that link.
+      const near = [...new Set([...list.filter((x) => x.para === s.para).flatMap(externalLinks), ...s.leadLinks.filter((u) => !ownHost || hostOf(u) !== ownHost)])];
+      if (near.length) { judge(s, near, 'No link of its own: checked against the link in the same paragraph. '); continue; }
+    }
+    const e = engineFor.get(clip(s.text));
+    if (e) claims.push({ claim: s.text.length > 240 ? `${s.text.slice(0, 239)}\u2026` : s.text, status: e.status, note: e.note });
+  }
+  for (const i of rules.banned) claims.push({ claim: i.quote, status: 'banned_claim', note: i.problem });
+  for (const l of prepared.skippedLines) {
+    claims.push({ claim: l.head, status: 'not_checked', note: `Line ${l.line} is longer than ${MAX_LINE} characters, so it was not read.` });
+  }
+
   const cited = claims.filter((c) => CITED.includes(c.status));
-  const verified = claims.filter((c) => c.status === 'verified').length;
+  const found = claims.filter((c) => c.status === 'found').length;
   const pass = cited.length > 0 && !claims.some((c) => BLOCKING.includes(c.status));
   const sources: SourceRead[] = [
     ...read.map((r) => ({ url: r.url, read: r.read, ...(r.reason ? { reason: r.reason } : {}) })),
@@ -197,33 +221,38 @@ export async function localCheck(ctx: Context): Promise<number> {
   const data = {
     mode: 'local',
     model_used: false,
-    verdict: pass ? 'PASS' : 'HOLD',
+    verdict: pass ? 'NOTHING FLAGGED' : 'HOLD',
     pass,
     target: isUrl ? target : title,
     claims_total: cited.length,
-    claims_verified: verified,
-    checks: claims.map((c) => ({ ...c, claim: clean(c.claim), ...(c.note ? { note: clean(c.note) } : {}) })),
+    claims_found: found,
+    checks: claims.map((c) => ({ ...c, claim: clean(c.claim), ...(c.note ? { note: clean(c.note) } : {}), ...(c.closest_source_sentence ? { closest_source_sentence: clean(c.closest_source_sentence) } : {}) })),
     sources: sources.map((x) => ({ ...x, url: clean(x.url), ...(x.reason ? { reason: clean(x.reason) } : {}) })),
     note: LIMITS_NOTE,
   };
 
   out.result('check', data, () => {
     const s = out.style;
-    out.line(`${s.bold('Paperboy check')} ${s.dim('(rule check, no model)')}: ${clean(target)}`);
+    out.line(`${s.bold('Paperboy check')} ${s.dim('(local, no model)')}: ${clean(target)}`);
     if (flags.sources) out.line(s.dim('Note: --sources is only used by the full check, so it was ignored here.'));
     out.line(`Read ${sources.filter((x) => x.read).length} of ${sources.length} linked source${sources.length === 1 ? '' : 's'}.`);
+    if (prepared.codeBlocks) out.line(s.dim(`Skipped ${prepared.codeBlocks} fenced code block${prepared.codeBlocks === 1 ? '' : 's'}.`));
     out.line();
-    const colour = (st: LocalStatus, label: string): string => (st === 'verified' ? s.green(label) : st === 'mismatch' || st === 'banned_claim' || st === 'no_source' ? s.red(label) : s.yellow(label));
+    const colour = (st: LocalStatus, label: string): string => (st === 'found' ? s.green(label) : st === 'not_in_source' || st === 'banned_claim' || st === 'no_source' ? s.red(label) : s.yellow(label));
+    const pad = ' '.repeat(23);
     for (const c of claims) {
       out.line(`  ${colour(c.status, LABEL[c.status].padEnd(21))} ${renderSentence(c.claim)}`);
-      const detail = [c.status === 'verified' ? undefined : c.note ? clean(c.note) : undefined, c.source ? `source: ${clean(c.source)}` : undefined].filter(Boolean).join(' | ');
-      if (detail) out.line(s.dim(`  ${' '.repeat(21)} ${detail}`));
+      if (c.closest_source_sentence) out.line(s.dim(`  ${pad}source says: "${clean(c.closest_source_sentence)}"`));
+      const detail = [c.note ? clean(c.note) : undefined, c.source ? `source: ${clean(c.source)}` : undefined].filter(Boolean).join(' | ');
+      if (detail && !(c.status === 'found' && !c.note)) out.line(s.dim(`  ${pad}${detail}`));
+      else if (c.source) out.line(s.dim(`  ${pad}source: ${clean(c.source)}`));
     }
-    if (claims.length === 0) out.line('  No sentence with a link was found, so there was nothing to verify.');
+    if (claims.length === 0) out.line('  No sentence with a link was found, so there was nothing to compare.');
     out.line();
-    const why = cited.length === 0 ? 'nothing with a link could be checked' : `${verified} of ${cited.length} linked sentence${cited.length === 1 ? '' : 's'} verified`;
-    out.line(`${pass ? s.green('PASS') : s.red('HOLD')}: ${why}`);
-    if (claims.some((c) => c.status === 'weak_match')) out.line(s.dim('WEAK MATCH: the source shares only part of the wording. Say it closer to what the source says, or link a closer page.'));
+    out.line(pass
+      ? `${s.green('NOTHING FLAGGED')}: ${found} of ${cited.length} linked sentences were found in their source.`
+      : `${s.red('HOLD')}: ${cited.length === 0 ? 'nothing with a link could be compared.' : `${found} of ${cited.length} linked sentences were found in their source. The rest need a look.`}`);
+    out.line(s.dim('FOUND IN SOURCE means the words and numbers are there. It does not mean the source says the same thing.'));
     out.line();
     for (const l of LIMITS_LINES) out.line(s.dim(l));
   });
