@@ -103,7 +103,7 @@ export class SourceIndex {
     return c.vals.length > 0 && c.vals.every((v) => this.values.has(fmt(v)));
   }
 
-  private evaluate(claim: string, cx: Extracted, want: string[], id: number): Eval {
+  private evaluate(claim: string, cx: Extracted, want: string[], id: number, anchorText: string): Eval {
     const text = this.sents[id] as string;
     const sx = this.ext[id] as Extracted;
     const not: string[] = [];
@@ -146,7 +146,8 @@ export class SourceIndex {
     const ds = directions(sx.rest);
     if (dc.up.length && !dc.down.length && ds.down.length && !ds.up.length) hand.push(`The sentence says "${dc.up[0]}" and the source sentence says "${ds.down[0]}".`);
     else if (dc.down.length && !dc.up.length && ds.up.length && !ds.down.length) hand.push(`The sentence says "${dc.down[0]}" and the source sentence says "${ds.up[0]}".`);
-    const nc = names(cx.rest);
+    const fromLink = new Set(names(anchorText));
+    const nc = names(cx.rest).filter((n) => !fromLink.has(n));
     const ns = names(sx.rest);
     // A name of the sentence that the source sentence does not have at all (Texas against Ohio) is CHECK BY HAND.
     const lowerText = text.toLowerCase();
@@ -158,7 +159,8 @@ export class SourceIndex {
     return { outcome: not.length ? 'not_in_source' : hand.length ? 'check_by_hand' : 'found', reasons: [...not, ...hand], share, id };
   }
 
-  compare(claim: string): Comparison {
+  /** `anchorText` is the text of the links in the sentence ("according to Wikipedia"): a name taken from it is not asked for in the source sentence. */
+  compare(claim: string, anchorText = ''): Comparison {
     const want = contentWords(claim);
     const cx = extractFacts(claim);
     const counts = new Map<number, number>();
@@ -169,7 +171,7 @@ export class SourceIndex {
     let best: Eval | undefined;
     for (const id of cand) {
       if ((counts.get(id) ?? 0) === 0) continue;
-      const e = this.evaluate(claim, cx, want, id);
+      const e = this.evaluate(claim, cx, want, id, anchorText);
       if (!best || rank[e.outcome] < rank[best.outcome] || (rank[e.outcome] === rank[best.outcome] && (e.reasons.length < best.reasons.length || (e.reasons.length === best.reasons.length && e.share > best.share)))) best = e;
     }
     if (!best) {

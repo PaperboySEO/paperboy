@@ -211,6 +211,15 @@ describe('several links in one sentence', () => {
   });
 });
 
+describe('a name that only the link text carries', () => {
+  it('"according to [Wikipedia](...)" does not ask the source sentence for the name Wikipedia', async () => {
+    const r = await check(`The company hired 12 staff across the northern region last year, according to [Wikipedia](${U}).\n`, 'The company hired 12 staff across the northern region last year and opened more sites.');
+    expect(r.status).toEqual(['found']);
+    const r2 = await check(`The company hired 12 staff across the northern region last year, in Texas and Nevada.\n\nSee [the report](${U}).\n`, 'The company hired 12 staff across the northern region last year in Ohio and Utah.');
+    expect(r2.status).not.toContain('found');
+  });
+});
+
 describe('what the output says', () => {
   it('shows the one source sentence it compared, and the honest footer', async () => {
     const r = await check(sent('The company hired 12 staff across the northern region last year'), 'The company hired 12 staff across the northern region last year and opened more sites. Something else is said here about another matter entirely.');
