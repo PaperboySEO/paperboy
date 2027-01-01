@@ -58,7 +58,7 @@ It cannot read pages that need JavaScript or a login.
 The full check, and the writing: https://paperboyseo.com/?utm_source=cli
 ```
 
-- FOUND IN SOURCE: a sentence on the linked page says it in the same words and with the same numbers. Only a, an, the, the way a number or unit is written (`1.5 million` or `1,500,000`, `km` or `kilometres`) and "according to ..." may differ.
+- FOUND IN SOURCE: a sentence on the linked page says it in the same words and with the same numbers. Only a, an, the, capital letters, punctuation, hyphens and quote marks, the way a number or unit is written (`1.5 million` or `1,500,000`, `km` or `kilometres`; `5m` with no currency sign is CHECK BY HAND), and who said it ("according to X", "says X", "(X)" at the start or end, where X is the link text) may differ. The name in that attribution is not checked against the page. The text around the sentence (for example a page that lists it as a myth) is not read.
 - NOT IN SOURCE: a number is nowhere on the page, or the page shares almost no words.
 - CHECK BY HAND: everything in between, so expect it for every reworded sentence. The tool puts your sentence and the closest source sentence side by side, and a person decides.
 - COULD NOT READ SOURCE and NOT CHECKED: the page or the line could not be read.

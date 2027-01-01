@@ -39,8 +39,8 @@ Command options:
            --markdown         Render a markdown report on the server
 
 Exit codes: 0 ok (local check: NOTHING FLAGGED), 1 HOLD or hosted fact-check failed (or nothing published), 2 error.
-FOUND IN SOURCE: a sentence on the linked page says it in the same words and with the same numbers (only a, an, the, the way a number or
-unit is written, and "according to ..." may differ). NOT IN SOURCE: a number is nowhere on the page, or the page shares almost no words.
+FOUND IN SOURCE: a sentence on the linked page says it in the same words and with the same numbers (only a, an, the, capital letters, punctuation, hyphens, quote marks, the way a number or
+unit is written, and who said it may differ: "according to X", "says X", "(X)". The name X is not checked). NOT IN SOURCE: a number is nowhere on the page, or the page shares almost no words.
 CHECK BY HAND: everything in between, so expect it for every reworded sentence. You compare the two sentences it shows.
-It says nothing about meaning or about whether the source is right. A sentence needs a link to be checked: write [text](url).
+It says nothing about meaning, about the text around the sentence, or about whether the source is right. A sentence needs a link to be checked: write [text](url).
 Docs: https://paperboyseo.com/docs/cli`;
