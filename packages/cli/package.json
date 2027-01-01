@@ -1,7 +1,7 @@
 {
   "name": "@paperboyseo/cli",
-  "version": "0.1.0",
-  "description": "Command line interface for Paperboy, the open-source growth engine that reads Search Console, picks topics, writes and fact-checks articles, publishes and measures.",
+  "version": "0.1.2",
+  "description": "Command line interface for Paperboy, the open-source growth engine that reads Search Console, picks topics, writes articles and checks them against their sources, publishes and measures.",
   "license": "AGPL-3.0-only",
   "type": "module",
   "bin": {
@@ -15,12 +15,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/paperboyseo/paperboy.git",
+    "url": "git+https://github.com/PaperboySEO/paperboy.git",
     "directory": "packages/cli"
   },
   "homepage": "https://paperboyseo.com/docs/cli",
   "bugs": {
-    "url": "https://github.com/paperboyseo/paperboy/issues"
+    "url": "https://github.com/PaperboySEO/paperboy/issues"
   },
   "keywords": [
     "paperboy",
@@ -32,20 +32,20 @@
     "growth"
   ],
   "publishConfig": {
-    "access": "public",
-    "provenance": true
+    "access": "public"
   },
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
     "test": "vitest run",
     "prepublishOnly": "npm run build && npm test"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "esbuild": "^0.25.0",
     "typescript": "^5.9.0",
     "vitest": "^3.2.0"
   }

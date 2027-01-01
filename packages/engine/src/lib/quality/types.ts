@@ -56,6 +56,19 @@ export type Verdict = {
   checks: CheckResult[];
 };
 
+/** The judge's editorial answers: voice, unlabeled opinions, claims with no link, banned claims, answers first. */
+export type Editorial = {
+  voice_score: number;
+  voice_issues: { quote: string; problem: string; fix: string }[];
+  unsourced: { quote: string; why: string }[];
+  banned_hits: { banned_claim: string; quote: string }[];
+  unlabeled_opinions: { quote: string }[];
+  answers_first: boolean;
+};
+
+/** The answers when nothing judges voice or opinion: nothing is reported rather than guessed. */
+export const NO_EDITORIAL: Editorial = { voice_score: 100, voice_issues: [], unsourced: [], banned_hits: [], unlabeled_opinions: [], answers_first: true };
+
 /** The same request in structured form, for judges that do not read prompts (the rule-based judge). */
 export type JudgePayload =
   | { kind: "citations"; items: { id: number; sentence: string; passages: string[] }[] }

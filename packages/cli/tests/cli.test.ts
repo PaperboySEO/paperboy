@@ -234,7 +234,7 @@ describe('write', () => {
 
 describe('check', () => {
   it('exits 0 and shows VERIFIED when the check passes', async () => {
-    const r = await cli(['check', 'https://example.com/post'], authed());
+    const r = await cli(['check', 'https://example.com/post', '--hosted'], authed());
     expect(r.code).toBe(0);
     expect(mock.callsTo('POST', '/api/v1/fact-check')[0]?.body).toEqual({ url: 'https://example.com/post' });
     expect(mock.callsTo('POST', '/api/v1/fact-check')[0]?.headers['idempotency-key']).toBeTruthy();
@@ -245,7 +245,7 @@ describe('check', () => {
 
   it('exits 1 and shows HELD when the check fails', async () => {
     mock.state.checkMode = 'fail';
-    const r = await cli(['check', 'https://example.com/post'], authed());
+    const r = await cli(['check', 'https://example.com/post', '--hosted'], authed());
     expect(r.code).toBe(1);
     expect(r.stdout).toContain('FAIL');
     expect(r.stdout).toContain('HELD');
@@ -255,14 +255,14 @@ describe('check', () => {
 
   it('--json keeps exit code 1 on failure and prints one object', async () => {
     mock.state.checkMode = 'fail';
-    const r = await cli(['check', 'https://example.com/post', '--json'], authed());
+    const r = await cli(['check', 'https://example.com/post', '--json', '--hosted'], authed());
     expect(r.code).toBe(1);
     expect(r.json()).toMatchObject({ ok: true, command: 'check', data: { pass: false, claims_total: 3 } });
   });
 
   it('follows a 202 job to its result', async () => {
     mock.state.checkMode = 'job';
-    const r = await cli(['check', 'https://example.com/post', '--json'], authed());
+    const r = await cli(['check', 'https://example.com/post', '--json', '--hosted'], authed());
     expect(r.code).toBe(0);
     expect(mock.callsTo('GET', '/api/v1/jobs/job_check').length).toBeGreaterThan(1);
     expect(r.json().data.pass).toBe(true);
@@ -275,7 +275,7 @@ describe('check', () => {
     const src = join(dir, 'sources.txt');
     writeFileSync(md, '# Title\n\nWater boils at 100C.\n');
     writeFileSync(src, '# my sources\nhttps://example.org/boiling\n\nhttps://example.org/other\n');
-    const r = await cli(['check', md, '--sources', src], authed());
+    const r = await cli(['check', md, '--sources', src, '--hosted'], authed());
     expect(r.code).toBe(0);
     expect(mock.callsTo('POST', '/api/v1/fact-check')[0]?.body).toEqual({
       markdown: '# Title\n\nWater boils at 100C.\n',
@@ -498,7 +498,7 @@ describe('help, version and color', () => {
   it('only uses ANSI color on a TTY and respects NO_COLOR and --no-color', async () => {
     const esc = '\u001b[';
     mock.state.checkMode = 'fail';
-    const args = ['check', 'https://example.com/post'];
+    const args = ['check', 'https://example.com/post', '--hosted'];
     expect((await cli(args, authed())).stdout).not.toContain(esc);
     expect((await cli(args, { ...authed(), tty: true })).stdout).toContain(esc);
     expect((await cli(args, { ...authed({ NO_COLOR: '1' }), tty: true })).stdout).not.toContain(esc);

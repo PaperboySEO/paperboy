@@ -30,6 +30,15 @@ Paperboy ships on a weekly cadence. A release is small and named, so each one gi
 6. **Tag and release.** `git tag v0.2.0 && git push origin v0.2.0`, then create the GitHub Release from the "GitHub Release notes" section of the drafts file.
 7. **Post by hand, one community per day.** Order: r/selfhosted, then the Lemmy selfhosted community, dev.to, Indie Hackers, Hackernoon. Read each community's self-promotion rules first, use the right flair, and always say you are the maker (the drafts carry a disclosure line; keep it). Reply to comments yourself. Do not cross-post the same text on the same day.
 
+## Publishing the CLI to npm
+
+`@paperboyseo/cli` is published on its own, from `packages/cli`. Its version is in three places that must agree: `packages/cli/package.json`, `packages/cli/package-lock.json` and `packages/cli/src/version.ts` (a test checks that `package.json` and `version.ts` agree).
+
+- **From GitHub (preferred, with provenance).** Move `ci-workflows/release-cli.yml` to `.github/workflows/`, add the `NPM_TOKEN` secret, then run "Release CLI" from the Actions tab. It runs the tests, builds, and calls `npm publish --provenance --access public`. Provenance is asked for by that flag and by `id-token: write` in the workflow, not by `package.json`.
+- **By hand from a laptop (no provenance).** `cd packages/cli && npm publish`. `prepublishOnly` builds and runs the tests first. `package.json` does not ask for provenance, so this works outside GitHub Actions. Do not add `publishConfig.provenance` to `package.json`: it would make this fail.
+- Before either, run `npm pack` in `packages/cli`, open the tarball and check the file list (`dist/cli.js`, `README.md`, `LICENSE`, `package.json`, nothing else), and install it in an empty folder to try `paperboy check` on a small draft.
+- `repository.url` in `package.json` must use the same capital letters as the GitHub repository (`PaperboySEO/paperboy`), which npm provenance compares.
+
 ## The repository URL
 
 The script has one default repository URL at the top (`REPO_URL`) unless the environment variable `PAPERBOY_REPO_URL` is set. When the repository moves to an organisation, change that one default in `scripts/release-post.mjs`.
