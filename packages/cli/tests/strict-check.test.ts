@@ -29,17 +29,17 @@ async function check(draft: string, source: string | Record<string, string | { s
   const human = await cli(['check', f], { fetch: serve(routes), env: {} });
   return { code: r.code, d, status: d.checks.map((c: { status: string }) => c.status) as string[], text: human.stdout };
 }
-const sent = (claim: string) => `${claim}, see [the report](${U}).\n`;
+const sent = (claim: string) => `${claim}, according to [the report](${U}).\n`;
 
 describe('M1: every number is checked', () => {
   it.each([
-    ['The company has 7 offices across the region', 'The company has 3 offices across the region and it hired more staff.'],
+    ['The company has 7 offices across the region', 'The company has 3 offices across the region. It hired more staff.'],
     ['Median first reply time fell to 7 hours across the support teams', 'Median first reply time fell to 4 hours across the support teams.'],
     ['The company opened its main office in 2019 in the northern region', 'The company opened its main office in 2011 in the northern region.'],
     ['Python was first released in 1995 by its creator Guido van Rossum', 'Python was conceived in the late 1980s, first released in 1991 by its creator Guido van Rossum.'],
-    ['The company has seven offices across the region', 'The company has three offices across the region and it hired more staff.'],
-    ['The company has twenty thousand customers across the region', 'The company has 2,000 customers across the region and it hired more staff.'],
-    ['The company has three hundred and fifty employees in the region', 'The company has 350,000 employees in the region and it hired more staff.'],
+    ['The company has seven offices across the region', 'The company has three offices across the region. It hired more staff.'],
+    ['The company has twenty thousand customers across the region', 'The company has 2,000 customers across the region. It hired more staff.'],
+    ['The company has three hundred and fifty employees in the region', 'The company has 350,000 employees in the region. It hired more staff.'],
   ])('flags a wrong number: %s', async (claim, src) => {
     const r = await check(sent(claim), src);
     expect(r.code).toBe(1);
@@ -50,11 +50,11 @@ describe('M1: every number is checked', () => {
   });
 
   it.each([
-    ['The company has seven offices across the region', 'The company has 7 offices across the region and it hired more staff.'],
-    ['The company has 1,500 customers across the region', 'The company has 1.5K customers across the region and it hired more staff.'],
-    ['The company has 1.5K customers across the region', 'The company has 1,500 customers across the region and it hired more staff.'],
-    ['The company has twenty thousand customers across the region', 'The company has 20,000 customers across the region and it hired more staff.'],
-    ['Python was first released in 1991 by its creator Guido van Rossum', 'Python was conceived in the late 1980s, first released in 1991 by its creator Guido van Rossum.'],
+    ['The company has seven offices across the region', 'The company has 7 offices across the region. It hired more staff.'],
+    ['The company has 1,500 customers across the region', 'The company has 1.5K customers across the region. It hired more staff.'],
+    ['The company has 1.5K customers across the region', 'The company has 1,500 customers across the region. It hired more staff.'],
+    ['The company has twenty thousand customers across the region', 'The company has 20,000 customers across the region. It hired more staff.'],
+    ['Python was first released in 1991 by its creator Guido van Rossum', 'Python was first released in 1991 by its creator Guido van Rossum.'],
     ['Revenue grew 45% across the whole region last year', 'Revenue grew 45 percent across the whole region last year.'],
     ['The plan costs $1.2M across the whole region each year', 'The plan costs $1.2 million across the whole region each year.'],
   ])('finds the same number written another way: %s', async (claim, src) => {
@@ -113,14 +113,14 @@ describe('M3: a number counts only next to matching words', () => {
 
 describe('negation and the closest sentence', () => {
   it('a negation on one side only is CHECK BY HAND', async () => {
-    const r = await check(sent('The company never opened offices across the region'), 'The company opened offices across the region and it hired more staff.');
+    const r = await check(sent('The company never opened offices across the region'), 'The company opened offices across the region. It hired more staff.');
     expect(r.status).toEqual(['check_by_hand']);
     expect(r.text).toContain('negation');
     const r2 = await check(sent('The regulator approved the merger after a long review'), 'The regulator did not approve the merger after a long review.');
     expect(r2.status).toEqual(['check_by_hand']);
   });
   it('shows the closest source sentence under FOUND and CHECK BY HAND, in text and JSON', async () => {
-    const r = await check(sent('The company has 7 offices across the region'), 'The company has 7 offices across the region and it hired more staff.');
+    const r = await check(sent('The company has 7 offices across the region'), 'The company has 7 offices across the region. It hired more staff.');
     expect(r.text).toMatch(/source says: "The company has 7 offices across the region/);
     expect(r.d.checks[0].closest_source_sentence).toContain('7 offices');
     expect(r.text).toContain('a source can share');
@@ -130,8 +130,8 @@ describe('negation and the closest sentence', () => {
 
 describe('source problems', () => {
   it('shows COULD NOT READ SOURCE for a 500 or 404 even with several sources', async () => {
-    const f = `The company has 7 offices across the region, see [a](${U}). The firm has 9 plants across the region, see [b](https://dead.example.org/b).\n`;
-    const r = await check(f, { [U]: page('The company has 7 offices across the region and it hired more staff.'), 'https://dead.example.org/b': { status: 500, body: 'no' } });
+    const f = `The company has 7 offices across the region, according to [the report](${U}). The firm has 9 plants across the region, according to [the survey](https://dead.example.org/b).\n`;
+    const r = await check(f, { [U]: page('The company has 7 offices across the region. It hired more staff.'), 'https://dead.example.org/b': { status: 500, body: 'no' } });
     expect(r.status).toEqual(['found', 'could_not_read']);
     expect(r.text).toContain('COULD NOT READ SOURCE');
     expect(r.text).not.toContain('not one of the sources');
@@ -181,9 +181,9 @@ describe('stalls', () => {
 describe('several links in one sentence', () => {
   const A = 'https://a.example.org/a';
   const B = 'https://b.example.org/b';
-  const sentence2 = `The company hired 12 staff across the northern region last year, see [the report](${A}) and [the survey](${B}).\n`;
-  const rightText = 'The company hired 12 staff across the northern region last year and opened more sites.';
-  const wrongText = 'The company hired 7 staff across the northern region last year and opened more sites.';
+  const sentence2 = `The [company](${B}) hired 12 staff across the northern region last year, according to [the report](${A}).\n`;
+  const rightText = 'The company hired 12 staff across the northern region last year. It opened more sites.';
+  const wrongText = 'The company hired 7 staff across the northern region last year. It opened more sites.';
 
   it('FOUND only when every link supports the sentence on its own', async () => {
     const r = await check(sentence2, { [A]: page(rightText), [B]: page(rightText) });
@@ -213,7 +213,7 @@ describe('several links in one sentence', () => {
 
 describe('a name that only the link text carries', () => {
   it('"according to [Wikipedia](...)" does not ask the source sentence for the name Wikipedia', async () => {
-    const r = await check(`The company hired 12 staff across the northern region last year, according to [Wikipedia](${U}).\n`, 'The company hired 12 staff across the northern region last year and opened more sites.');
+    const r = await check(`The company hired 12 staff across the northern region last year, according to [Wikipedia](${U}).\n`, 'The company hired 12 staff across the northern region last year. It opened more sites.');
     expect(r.status).toEqual(['found']);
     const r2 = await check(`The company hired 12 staff across the northern region last year, in Texas and Nevada.\n\nSee [the report](${U}).\n`, 'The company hired 12 staff across the northern region last year in Ohio and Utah.');
     expect(r2.status).not.toContain('found');
@@ -222,7 +222,7 @@ describe('a name that only the link text carries', () => {
 
 describe('an unlinked sentence is only pulled in for a real number', () => {
   it('"In May we shipped the second option" next to a link is not checked, "We hired 12 staff" is', async () => {
-    const r = await check(`The company hired 12 staff across the northern region last year, see [the report](${U}). In May the team shipped the second option. The team also hired 99 staff.\n`, 'The company hired 12 staff across the northern region last year and opened more sites.');
+    const r = await check(`The company hired 12 staff across the northern region last year, see [the report](${U}). In May the team shipped the second option. The team also hired 99 staff.\n`, 'The company hired 12 staff across the northern region last year. It opened more sites.');
     expect(r.d.checks.map((c: { claim: string }) => c.claim.slice(0, 20))).toEqual(['The company hired 12', 'The team also hired ']);
   });
 });

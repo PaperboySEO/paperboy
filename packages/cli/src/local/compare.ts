@@ -1,10 +1,12 @@
-// The strict local comparison of one sentence with the pages it links. FOUND IN SOURCE is given only when it is clearly right:
+// The strict local comparison of one sentence with the pages it links. FOUND IN SOURCE is given only when it is clearly right,
+// that is when the wording is the same as one source sentence (see same-wording.ts):
 // one single source sentence holds every number and date of the sentence, each with the same value, kind, unit or currency and
 // qualifier, each standing next to the same words, in the same order, and the key words agree. Anything the tool cannot settle
 // safely is CHECK BY HAND. It does not judge meaning and does not read grammar.
 import { dateInText, parseDateClaim } from '../../../engine/src/lib/quality/dates';
 import { extractFacts, type Extracted, type Fact } from './numbers.js';
 import { contentWords, directions, names } from './words.js';
+import { sameWording, wordingReason } from './same-wording.js';
 
 export type Outcome = 'found' | 'not_in_source' | 'check_by_hand';
 
@@ -156,7 +158,12 @@ export class SourceIndex {
     const common = [...new Set(nc)].filter((n) => ns.includes(n));
     let at = 0;
     for (const n of common) { const i = ns.indexOf(n, at); if (i < 0) { hand.push(`The names ${common.join(' and ')} come in a different order in the source sentence.`); break; } at = i + 1; }
-    return { outcome: not.length ? 'not_in_source' : hand.length ? 'check_by_hand' : 'found', reasons: [...not, ...hand], share, id };
+    // FOUND only when the wording is the same as well: the two token lists must be equal.
+    if (!not.length && !hand.length) {
+      const w = sameWording(claim, anchorText, text);
+      if (!w.same) hand.push(wordingReason(w, cx.facts.length > 0));
+    }
+    return { outcome: not.length ? 'not_in_source' : hand.length ? 'check_by_hand' : 'found', reasons: [...new Set([...not, ...hand])], share, id };
   }
 
   /** `anchorText` is the text of the links in the sentence ("according to Wikipedia"): a name taken from it is not asked for in the source sentence. */

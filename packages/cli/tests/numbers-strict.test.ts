@@ -112,7 +112,7 @@ describe('never FOUND: numbers that do not match in value, kind, unit, qualifier
   });
 });
 
-/** Honest drafts that must still be FOUND: [claim, source sentence]. */
+/** Same wording, as far as the tool is concerned (a/an/the, the way a figure or unit is written, an "according to"): FOUND. [claim, source sentence]. */
 const USEFUL: [string, string][] = [
   ['The company hired 12 staff last year.', 'The company hired 12 staff last year.'],
   ['Revenue grew 45% across the whole region last year', 'Revenue grew 45 percent across the whole region last year.'],
@@ -120,32 +120,21 @@ const USEFUL: [string, string][] = [
   ['The bridge is 5 km long and crosses the river', 'The bridge is 5 kilometres long and crosses the river.'],
   ['The company reported 1.5 million users in its annual report', 'The company reported 1,500,000 users in its annual report.'],
   ['Python was first released in 1991 by Guido van Rossum', 'Python was first released in 1991 by Guido van Rossum.'],
-  ['The firm opened 7 new stores in Ohio', 'The firm opened 7 new stores in Ohio last spring and hired more staff.'],
   ['The city has 40 parks across the region', 'The city has 40 parks across the region.'],
-  ['Construction began in 2021 on the new bridge', 'Construction began in 2021 on the new bridge across the river.'],
-  ['The study surveyed 2,400 adults in Germany', 'The study surveyed 2,400 adults in Germany and France.'],
-  ['Sales rose 12% in the third quarter', 'Sales rose 12% in the third quarter of the year.'],
-  ['The company was founded in 1998 in Seattle', 'The company was founded in 1998 in Seattle by two friends.'],
-  ['Nearly 200 people attended the event in Denver', 'Nearly 200 people attended the event in Denver on Saturday.'],
   ['Users spend 8 hours per week on the app', 'Users spend 8 hours per week on the app.'],
   ['The tower stands 300 meters tall above the city', 'The tower stands 300 metres tall above the city.'],
   ['Mount Everest is 8,848 m high above sea level', 'Mount Everest is 8,848 m high above sea level.'],
-  ['Mount Everest is 8,848 metres above sea level', 'Versus Mount Everest is 8,848 m above sea level.'],
-  ['The bill passed with 52 votes in the Senate', 'The bill passed with 52 votes in the Senate on Tuesday.'],
   ['The tax rose to 21% for large firms in the state', 'The tax rose to 21% for large firms in the state.'],
   ['The store sells 3,000 items online every day', 'The store sells 3,000 items online every day.'],
-  ['The company employs about 500 people in Austin', 'The company employs about 500 people in Austin and Dallas.'],
-  ['The report found that 64% of readers prefer short articles', 'The report found that 64% of readers prefer short articles over long ones.'],
-  ['The new phone weighs 180 g and costs $699', 'The new phone weighs 180 grams and costs $699 at launch.'],
-  ['The museum opened in 1985 and has 12 galleries', 'The museum opened in 1985 and now has 12 galleries.'],
-  ['The average home costs $350,000 in the county', 'The average home costs $350,000 in the county, the report said.'],
   ['The company has 3 offices in Europe', 'The company has three offices in Europe.'],
   ['Her book sold over 2 million copies worldwide', 'Her book sold more than 2 million copies worldwide.'],
-  ['Temperatures reached 40 degrees Celsius in the city', 'Temperatures reached 40 °C in the city on Tuesday.'],
-  ['The library holds 2 million books', 'The library holds 2 million books and 50,000 maps.'],
   ['The fund costs $1.2 billion to run across the region', 'The fund costs $1,200,000,000 to run across the region.'],
   ['The firm reported revenue of $1.2bn this year', 'The firm reported revenue of $1.2 billion this year.'],
   ['The school has 1,500 students across the campus', 'The school has 1.5K students across the campus.'],
+  ['Revenue grew 45% across the whole region last year', 'Revenue grew forty-five percent across the whole region last year.'],
+  ['The company hired 12 staff last year', 'The company hired 12 staff last year?'.replace('?', '.')],
+  ['The firm\u2019s bridge is 5 km long', "The firm's bridge is 5 kilometres long."],
+  ['A bridge is 5 km long and crosses an old river', 'The bridge is 5 km long and crosses the old river.'],
 ];
 
 describe('honest drafts are still FOUND', () => {
@@ -155,7 +144,7 @@ describe('honest drafts are still FOUND', () => {
     expect(c.outcome).toBe('found');
   });
   it('counts', () => {
-    expect(USEFUL.length).toBeGreaterThanOrEqual(25);
+    expect(USEFUL.length).toBeGreaterThanOrEqual(15);
     const found = USEFUL.filter(([c, s]) => outcome(c, s) === 'found').length;
     expect(found).toBe(USEFUL.length);
   });
@@ -289,12 +278,50 @@ const REWORDED: [string, string][] = [
   ['Her book has sold 2 million copies', 'Her book has sold 2 million copies since it came out in the region.'],
   ['The school has 1,500 students', 'The school has 1,500 students and 90 teachers on its campus in Leeds.'],
   ['The fund returned 8% in 2021', 'The fund returned 8% in 2021 after a weak start to the year for investors.'],
+  ['The firm opened 7 new stores in Ohio', 'The firm opened 7 new stores in Ohio last spring and hired more staff.'],
+  ['Construction began in 2021 on the new bridge', 'Construction began in 2021 on the new bridge across the river.'],
+  ['The study surveyed 2,400 adults in Germany', 'The study surveyed 2,400 adults in Germany and France.'],
+  ['Sales rose 12% in the third quarter', 'Sales rose 12% in the third quarter of the year.'],
+  ['The company was founded in 1998 in Seattle', 'The company was founded in 1998 in Seattle by two friends.'],
+  ['Nearly 200 people attended the event in Denver', 'Nearly 200 people attended the event in Denver on Saturday.'],
+  ['Mount Everest is 8,848 metres above sea level', 'Versus Mount Everest is 8,848 m above sea level.'],
+  ['The bill passed with 52 votes in the Senate', 'The bill passed with 52 votes in the Senate on Tuesday.'],
+  ['The company employs about 500 people in Austin', 'The company employs about 500 people in Austin and Dallas.'],
+  ['The report found that 64% of readers prefer short articles', 'The report found that 64% of readers prefer short articles over long ones.'],
+  ['The new phone weighs 180 g and costs $699', 'The new phone weighs 180 grams and costs $699 at launch.'],
+  ['The museum opened in 1985 and has 12 galleries', 'The museum opened in 1985 and now has 12 galleries.'],
+  ['The average home costs $350,000 in the county', 'The average home costs $350,000 in the county, the report said.'],
+  ['Temperatures reached 40 degrees Celsius in the city', 'Temperatures reached 40 °C in the city on Tuesday.'],
+  ['The library holds 2 million books', 'The library holds 2 million books and 50,000 maps.'],
 ];
-describe('reworded one-number sentences', () => {
-  it('most are FOUND (the rest are CHECK BY HAND, none is NOT IN SOURCE)', () => {
-    const out = REWORDED.map(([c, s]) => outcome(c, s));
-    expect(out.filter((o) => o === 'found').length).toBeGreaterThanOrEqual(15);
-    expect(out.filter((o) => o === 'not_in_source')).toEqual([]);
+describe('an attribution of the link text is the only extra wording allowed', () => {
+  const src = 'The city has 40 parks across the region.';
+  const withLink = (claim: string, link: string) => new SourceIndex('https://src.example.org/a', src).compare(claim, link).outcome;
+  it.each([
+    'According to the city report, the city has 40 parks across the region.', 'The city has 40 parks across the region, according to the city report.',
+    'Per the city report, the city has 40 parks across the region.', 'The city report says that the city has 40 parks across the region.',
+    'The city has 40 parks across the region (the city report).', 'The city has 40 parks across the region (source: the city report)',
+  ])('%s', (claim) => expect(withLink(claim, 'the city report')).toBe('found'));
+  it('link text that is a normal part of the sentence stays, and other extra words are never allowed', () => {
+    expect(withLink('The city report has 40 parks across the region.', 'city report')).toBe('check_by_hand');
+    expect(withLink('Some say the city has 40 parks across the region.', 'the city report')).toBe('check_by_hand');
+    expect(withLink('The city has 40 parks across the region, according to a blogger.', 'the city report')).toBe('check_by_hand');
+  });
+  it('a source sentence that is a question never counts', () => {
+    expect(new SourceIndex('https://src.example.org/a', 'The city has 40 parks across the region?').compare('The city has 40 parks across the region.').outcome).toBe('check_by_hand');
+  });
+});
+
+describe('rewordings are CHECK BY HAND', () => {
+  it('every one is CHECK BY HAND: never FOUND, never NOT IN SOURCE', () => {
+    expect(REWORDED.length).toBeGreaterThanOrEqual(35);
+    const bad = REWORDED.filter(([c, s]) => outcome(c, s) !== 'check_by_hand').map(([c, s]) => `${c}  <=  ${s}`);
+    expect(bad).toEqual([]);
+  });
+  it('the reason shows what differs, at most 5 words each, and no repeats', () => {
+    const c = compare('The company hired 12 staff last year, they said', 'The company hired 12 staff last year and opened two new offices in Ohio.');
+    expect(c.reasons).toHaveLength(1);
+    expect(c.reasons[0]).toMatch(/^The numbers are in this source sentence, but the wording differs\. Only here: "[^"]*"\. Only in the source: "[^"]*"\. Compare the two\.$/);
   });
 });
 

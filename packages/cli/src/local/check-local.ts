@@ -177,7 +177,7 @@ export async function localCheck(ctx: Context): Promise<number> {
     const dead: string[] = [];
     for (const u of urls) {
       const idx = [...indexes.entries()].find(([k]) => sameUrl(k, u))?.[1];
-      if (idx) comps.push(idx.compare(s.text, [...s.raw.matchAll(/\[([^\[\]]*)\]\(/g)].map((m) => m[1]).join(' ')));
+      if (idx) comps.push(idx.compare(s.text, [...s.raw.matchAll(/\[([^\[\]]*)\]\(/g)].map((m) => m[1]).join('\n')));
       else dead.push(u);
     }
     // An unreadable link among the links is COULD NOT READ SOURCE, even when another link matched.
