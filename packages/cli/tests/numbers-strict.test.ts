@@ -150,10 +150,18 @@ describe('honest drafts are still FOUND', () => {
   });
 });
 
+describe('5m without a currency sign can be read two ways', () => {
+  it('is CHECK BY HAND, never FOUND', () => {
+    const mk = (x: string) => `The group counted ${x} users across the region`;
+    expect(outcome(mk('1.5m'), mk('1,500,000'))).toBe('check_by_hand');
+    expect(outcome(mk('1.5m'), mk('1.5m'))).toBe('check_by_hand');
+  });
+});
+
 describe('false alarms are gone: the same number in another spelling', () => {
   it.each([
-    ['1.5 million', '1,500,000'], ['1.5m', '1,500,000'], ['1500000', '1.5 million'], ['2.5 thousand', '2,500'], ['$1.2bn', '$1.2 billion'],
-    ['$1.2B', '$1,200,000,000'], ['$1.2 billion', '$1.2bn'], ['1,500,000', '1.5m'],
+    ['1.5 million', '1,500,000'], ['$1.5m', '$1,500,000'], ['1500000', '1.5 million'], ['2.5 thousand', '2,500'], ['$1.2bn', '$1.2 billion'],
+    ['$1.2B', '$1,200,000,000'], ['$1.2 billion', '$1.2bn'], ['$1,500,000', '$1.5m'],
   ])('%s and %s are one number', (a, b) => {
     const mk = (x: string) => `The group counted ${x} users across the region`;
     expect(outcome(mk(a), mk(b))).toBe('found');

@@ -59,6 +59,9 @@ function bound(c: Fact, s: Fact, multi: boolean): boolean {
   return c.before !== null && c.before === s.before;
 }
 
+// A sentence ends at . ! ? before a capital letter, a digit or a quote, except after a title or an abbreviation.
+const ABBREV_SPLIT = /(?<=[.!?])(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|St|No|approx|vs|e\.g|i\.e|U\.S|U\.K|Inc|Ltd|Co|Corp|Jr|Sr|[A-Z])\.)\s+(?=[A-Z0-9"\u201C(])/;
+
 interface Eval { outcome: Outcome; reasons: string[]; share: number; id: number }
 
 export class SourceIndex {
@@ -66,19 +69,22 @@ export class SourceIndex {
   private readonly post = new Map<string, number[]>();
   private readonly ext: Extracted[] = [];
   private readonly values = new Set<string>();
+  private readonly cut = new Set<number>();
   private readonly keys = new Set<string>();
   private readonly byValue = new Map<string, number[]>();
 
   constructor(readonly url: string, text: string) {
     // A note marker stuck to the end of a sentence, such as "8,844 m.(41) On 8 December", is not part of the sentence.
-    const plain = text.replace(/(?<=[\p{L}\p{N}.!?,;"\u201D])\((?:note\s+)?\d{1,3}\)/gu, '');
+    // Only directly after . ! ? or a closing quote and before a space or the end: "Article 5(2)" and "737(800)" stay whole.
+    const plain = text.replace(/(?<=[.!?"\u201D\u2019])(?:\((?:note\s+)?\d{1,3}\))+(?=\s|$)/gu, '');
     for (const block of plain.split(/\n+/)) {
-      for (const part of block.split(/(?<=[.!?])\s+(?=[A-Z0-9"“(])/)) {
+      for (const part of block.split(ABBREV_SPLIT)) {
         for (let i = 0; i < part.length; i += 700) {
           let piece = part.slice(i, i + 700);
           if (i + 700 < part.length) { const sp = piece.lastIndexOf(' '); if (sp > 300) piece = piece.slice(0, sp); }
           if (piece.trim().length < 3 || this.sents.length >= 400000) continue;
           const id = this.sents.length;
+          if (part.length > 700) this.cut.add(id); // a sentence cut in pieces is never FOUND
           this.sents.push(piece.trim());
           for (const w of contentWords(piece)) {
             const list = this.post.get(w);
@@ -160,6 +166,7 @@ export class SourceIndex {
     const common = [...new Set(nc)].filter((n) => ns.includes(n));
     let at = 0;
     for (const n of common) { const i = ns.indexOf(n, at); if (i < 0) { hand.push(`The names ${common.join(' and ')} come in a different order in the source sentence.`); break; } at = i + 1; }
+    if (this.cut.has(id)) hand.push('The source sentence is very long and was read in pieces, so it was not compared as a whole.');
     // FOUND only when the wording is the same as well: the two token lists must be equal.
     if (!not.length && !hand.length) {
       const w = sameWording(claim, anchorText, text);

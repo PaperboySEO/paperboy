@@ -4,11 +4,14 @@
 import { parseDateClaim } from '../../../engine/src/lib/quality/dates';
 import { extractFacts } from './numbers.js';
 
-export interface Tok { key: string; shown: string }
+export interface Tok { key: string; shown: string; caps?: boolean }
 export interface WordingResult { same: boolean; onlyClaim: string[]; onlySource: string[]; question: boolean }
 
 const MARK = '\uE000';
 const DROP = new Set(['a', 'an', 'the']);
+// "a" is a word of its own before these (a few is not few), before a figure, and before a single letter.
+const KEEP_A = new Set(['few', 'little', 'couple', 'lot', 'number', 'bit', 'level']);
+const AMBIGUOUS_M = /(?<![$\u00a3\u20ac\u00a5\w.,])\d+(?:[.,]\d+)*[mM](?![\w])/;
 const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const unquote = (s: string): string => s.replace(/[\u2018\u2019\u201B\u2032]/g, "'").replace(/[\u201C\u201D\u201E\u2033]/g, '"');
 
@@ -34,16 +37,31 @@ export function tokens(sentence: string): Tok[] {
   }
   work += text.slice(at);
   const out: Tok[] = [];
-  for (const piece of work.split(/[\s\-\u2010-\u2015]+/)) {
-    if (!piece) continue;
+  const pieces = work.split(/[\s\-\u2010-\u2015]+/).filter(Boolean);
+  const word = (x: string | undefined): string => (x ?? '').toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  pieces.forEach((piece, n) => {
     if (piece.startsWith(MARK)) {
       const f = kept[Number(piece.slice(1, -1))];
-      if (f) out.push({ key: `#${dateKey(f.kind, f.text) ?? f.key}`, shown: f.text.replace(/[\u2013\u2014]/g, '-') });
-      continue;
+      if (f) {
+        // "+5" is not "5".
+        const signed = /(?:^|[\s(])\+\s?$/.test(text.slice(Math.max(0, f.start - 2), f.start));
+        out.push({ key: `#${signed ? '+' : ''}${dateKey(f.kind, f.text) ?? f.key}`, shown: (signed ? '+' : '') + f.text.replace(/[\u2013\u2014]/g, '-') });
+      }
+      return;
     }
-    const w = piece.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
-    if (w && !DROP.has(w)) out.push({ key: w, shown: w });
-  }
+    // A separator between the cells of one table row is a token: two cells are not one sentence.
+    if (piece === '|') { if (out.length && n < pieces.length - 1) out.push({ key: '|', shown: '|' }); return; }
+    const w = word(piece);
+    if (!w) return;
+    if (DROP.has(w)) {
+      if (w === 'the') return;
+      const nx = pieces[n + 1] ?? '';
+      const nw = word(nx);
+      if (!(nx.startsWith(MARK) || KEEP_A.has(nw) || /^\p{L}$/u.test(nw))) return;
+    }
+    const bare = piece.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+    out.push({ key: w, shown: w, ...(/^[A-Z]{2,4}$/.test(bare) ? { caps: true } : {}) });
+  });
   return out;
 }
 
@@ -68,7 +86,7 @@ export function sameWording(claim: string, anchorText: string, sourceSentence: s
   const question = /\?["')\]\u201D\u2019]*\s*$/.test(sourceSentence.trim());
   const a = tokens(stripAttribution(claim, anchorText));
   const b = tokens(sourceSentence);
-  const same = !question && a.length === b.length && a.every((t, i) => t.key === (b[i] as Tok).key);
+  const same = !question && a.length === b.length && a.every((t, i) => t.key === (b[i] as Tok).key && !!t.caps === !!(b[i] as Tok).caps) && !AMBIGUOUS_M.test(claim) && !AMBIGUOUS_M.test(sourceSentence);
   const count = new Map<string, number>();
   for (const t of b) count.set(t.key, (count.get(t.key) ?? 0) + 1);
   const onlyClaim: string[] = [];
@@ -85,6 +103,6 @@ const five = (w: string[]): string => `"${w.slice(0, 5).join(' ')}${w.length > 5
 export function wordingReason(r: WordingResult, hasFigures: boolean): string {
   const lead = hasFigures ? 'The numbers are in this source sentence, but the wording differs.' : 'The source sentence is close, but the wording differs.';
   if (r.question) return `${lead} The source sentence is a question. Compare the two.`;
-  const parts = [r.onlyClaim.length ? `Only here: ${five(r.onlyClaim)}.` : '', r.onlySource.length ? `Only in the source: ${five(r.onlySource)}.` : '', !r.onlyClaim.length && !r.onlySource.length ? 'The same words come in a different order.' : ''].filter(Boolean);
+  const parts = [r.onlyClaim.length ? `Only here: ${five(r.onlyClaim)}.` : '', r.onlySource.length ? `Only in the source: ${five(r.onlySource)}.` : '', !r.onlyClaim.length && !r.onlySource.length ? 'The words are the same, but they come in a different order, or a capital letter, a sign or a figure such as 5m can be read two ways.' : ''].filter(Boolean);
   return `${lead} ${parts.join(' ')} Compare the two.`;
 }

@@ -18,8 +18,17 @@ export function decodeEntities(s: string): string {
   });
 }
 
-const DROP_BLOCKS = ['script', 'style', 'noscript', 'svg', 'template', 'iframe', 'nav', 'footer', 'header', 'form', 'aside', 'button', 'select', 'head'];
+const DROP_BLOCKS = ['script', 'style', 'noscript', 'svg', 'template', 'iframe', 'nav', 'footer', 'header', 'form', 'aside', 'button', 'select', 'head', 'textarea'];
 const BLOCK = new Set(['p', 'div', 'section', 'article', 'main', 'ul', 'ol', 'table', 'thead', 'tbody', 'blockquote', 'pre', 'figure', 'figcaption', 'dl', 'dt', 'dd', 'br', 'hr', 'body', 'html', 'details', 'summary']);
+
+/** hidden, aria-hidden="true", style display:none or visibility:hidden: not text a reader sees. */
+function hiddenByAttrs(attrs: string): boolean {
+  if (!attrs) return false;
+  if (/(?:^|\s)hidden(?=[\s=/]|$)/i.test(attrs)) return true;
+  if (/(?:^|\s)aria-hidden\s*=\s*["']?true\b/i.test(attrs)) return true;
+  const st = attr(attrs, 'style');
+  return st !== undefined && /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b/i.test(st);
+}
 
 function attr(attrs: string, name: string): string | undefined {
   const m = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(attrs);
@@ -59,7 +68,7 @@ export function absoluteHttp(href: string, base: string): string | undefined {
 }
 
 const DROP_MAIN = new Set(DROP_BLOCKS);
-const DROP_WHOLE = new Set(['script', 'style', 'noscript', 'svg', 'template', 'head']);
+const DROP_WHOLE = new Set(['script', 'style', 'noscript', 'svg', 'template', 'head', 'textarea']);
 const VOID = new Set(['br', 'hr', 'img', 'input', 'meta', 'link', 'source', 'wbr', 'area', 'base', 'col', 'embed', 'param', 'track']);
 
 /** The main content of a page as Markdown. Prefers <article>, then <main>, then <body>. One linear pass, so a hostile page cannot stall it. */
@@ -129,7 +138,7 @@ export function htmlToMarkdown(html: string, baseUrl: string, opts: { whole?: bo
       }
       continue;
     }
-    if (drop.has(name) && !closing && !VOID.has(name) && !tagText.endsWith('/')) {
+    if ((drop.has(name) || hiddenByAttrs(attrs)) && !closing && !VOID.has(name) && !tagText.endsWith('/')) {
       skipName = name;
       skipDepth = 1;
       buf += ' ';
