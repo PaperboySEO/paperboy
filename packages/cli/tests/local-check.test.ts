@@ -262,6 +262,15 @@ describe('helpers', () => {
     expect(md).toBe('## Fees & costs\n\nIt costs [$5 a month](https://a.example.org/pricing?x=1) now.\n\n- One\n\n- Two');
   });
 
+  it('reads hostile pages in linear time (unclosed tags, comments, quotes and brackets)', () => {
+    const started = Date.now();
+    for (const piece of ['<nav ', '<!-- ', '<a href="', '<a <a ', '[', '<p>[x]( ']) {
+      const md = htmlToMarkdown(`<body><p>start</p>${piece.repeat(150_000)}`, 'https://a.example.org/');
+      expect(md.startsWith('start')).toBe(true);
+    }
+    expect(Date.now() - started).toBeLessThan(3000);
+  });
+
   it('escapes control characters, line separators and bidi overrides', () => {
     expect(clean('a\u001b[2Jb\nc\u2028d\u202ee')).toBe('a\\u001b[2Jb\\u000ac\\u2028d\\u202ee');
   });

@@ -20,7 +20,6 @@ export function decodeEntities(s: string): string {
 
 const DROP_BLOCKS = ['script', 'style', 'noscript', 'svg', 'template', 'iframe', 'nav', 'footer', 'header', 'form', 'aside', 'button', 'select', 'head'];
 const BLOCK = new Set(['p', 'div', 'section', 'article', 'main', 'ul', 'ol', 'table', 'thead', 'tbody', 'blockquote', 'pre', 'figure', 'figcaption', 'dl', 'dt', 'dd', 'br', 'hr', 'body', 'html', 'details', 'summary']);
-const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>|([^<]+|<)/g;
 
 function attr(attrs: string, name: string): string | undefined {
   const m = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(attrs);
@@ -56,12 +55,14 @@ export function absoluteHttp(href: string, base: string): string | undefined {
   }
 }
 
-/** The main content of a page as Markdown. Prefers <article>, then <main>, then <body>. */
+const DROP_MAIN = new Set(DROP_BLOCKS);
+const DROP_WHOLE = new Set(['script', 'style', 'noscript', 'svg', 'template', 'head']);
+const VOID = new Set(['br', 'hr', 'img', 'input', 'meta', 'link', 'source', 'wbr', 'area', 'base', 'col', 'embed', 'param', 'track']);
+
+/** The main content of a page as Markdown. Prefers <article>, then <main>, then <body>. One linear pass, so a hostile page cannot stall it. */
 export function htmlToMarkdown(html: string, baseUrl: string, opts: { whole?: boolean } = {}): string {
-  let body = html.replace(/<!--[\s\S]*?-->/g, ' ');
-  if (!opts.whole) body = slice(body, 'article') ?? slice(body, 'main') ?? slice(body, 'body') ?? body;
-  const drop = opts.whole ? ['script', 'style', 'noscript', 'svg', 'template', 'head'] : DROP_BLOCKS;
-  for (const tag of drop) body = body.replace(new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?</${tag}\\s*>`, 'gi'), ' ');
+  const body = opts.whole ? html : (slice(html, 'article') ?? slice(html, 'main') ?? slice(html, 'body') ?? html);
+  const drop = opts.whole ? DROP_WHOLE : DROP_MAIN;
 
   const blocks: string[] = [];
   let buf = '';
@@ -69,6 +70,8 @@ export function htmlToMarkdown(html: string, baseUrl: string, opts: { whole?: bo
   let linkStart = -1;
   let linkHref: string | undefined;
   let inRow = false;
+  let skipName = '';
+  let skipDepth = 0;
   const flush = (): void => {
     const text = buf.replace(/\s+/g, ' ').trim();
     if (text.length >= 2 || (text && prefix.startsWith('#'))) blocks.push(`${prefix}${text}`);
@@ -76,21 +79,60 @@ export function htmlToMarkdown(html: string, baseUrl: string, opts: { whole?: bo
     prefix = '';
     linkStart = -1;
   };
+  // Square brackets in page text would read as link syntax to the sentence splitter, so they become round ones.
+  const addText = (t: string): void => {
+    buf += decodeEntities(t).replace(/\[/g, '(').replace(/\]/g, ')');
+  };
 
-  for (const m of body.matchAll(TAG)) {
-    if (m[4] !== undefined) {
-      buf += decodeEntities(m[4]);
+  let i = 0;
+  while (i < body.length) {
+    const lt = body.indexOf('<', i);
+    if (lt < 0) {
+      if (!skipName) addText(body.slice(i));
+      break;
+    }
+    if (lt > i && !skipName) addText(body.slice(i, lt));
+    const next = body[lt + 1] ?? '';
+    if (body.startsWith('<!--', lt)) {
+      const end = body.indexOf('-->', lt + 4);
+      if (end < 0) break;
+      i = end + 3;
       continue;
     }
+    if (!/[A-Za-z/]/.test(next)) {
+      if (!skipName) buf += '<';
+      i = lt + 1;
+      continue;
+    }
+    const gt = body.indexOf('>', lt + 1);
+    if (gt < 0) break;
+    const tagText = body.slice(lt + 1, gt);
+    i = gt + 1;
+    const m = /^(\/?)([A-Za-z][A-Za-z0-9:-]*)/.exec(tagText);
+    if (!m) continue;
     const closing = m[1] === '/';
     const name = (m[2] ?? '').toLowerCase();
-    const attrs = m[3] ?? '';
+    const attrs = tagText.slice(m[0].length);
+
+    if (skipName) {
+      if (name === skipName && !VOID.has(name) && !tagText.endsWith('/')) {
+        skipDepth += closing ? -1 : 1;
+        if (skipDepth <= 0) skipName = '';
+      }
+      continue;
+    }
+    if (drop.has(name) && !closing && !VOID.has(name) && !tagText.endsWith('/')) {
+      skipName = name;
+      skipDepth = 1;
+      buf += ' ';
+      continue;
+    }
     if (name === 'a') {
       if (!closing) {
         linkStart = buf.length;
         linkHref = attr(attrs, 'href');
       } else if (linkStart >= 0) {
-        const text = buf.slice(linkStart).replace(/\s+/g, ' ').trim().replace(/[[\]]/g, '');
+        const text = buf.slice(linkStart).replace(/\s+/g, ' ').trim();
         const href = linkHref ? absoluteHttp(linkHref, baseUrl) : undefined;
         buf = buf.slice(0, linkStart) + (href && text ? `[${text}](${href})` : text);
         linkStart = -1;
