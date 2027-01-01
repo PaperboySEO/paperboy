@@ -70,7 +70,7 @@ describe('local check (no account)', () => {
     expect(r.stdout).toContain('NOT IN SOURCE');
     expect(r.stdout).toContain('47 does not appear in the linked source');
     expect(r.stdout).toContain('HOLD: 0 of 1 linked sentences were found in their source.');
-    expect(r.stdout).not.toContain('VERIFIED');
+    expect(r.stdout).not.toMatch(/^ +FOUND IN SOURCE/m);
     expect(r.stdout.match(/NOT IN SOURCE/g)).toHaveLength(1);
   });
 
@@ -81,7 +81,7 @@ describe('local check (no account)', () => {
     expect(r.code).toBe(1);
     expect(r.stdout).toContain('COULD NOT READ SOURCE');
     expect(r.stdout).toContain('HTTP 404');
-    expect(r.stdout).not.toContain('VERIFIED');
+    expect(r.stdout).not.toMatch(/^ +FOUND IN SOURCE/m);
     expect(r.stdout).toContain('HOLD');
   });
 
@@ -263,7 +263,7 @@ describe('local check: calendar dates', () => {
       expect(r.code, r.stdout).toBe(1);
       expect(r.stdout).toContain('NOT IN SOURCE');
       expect(r.stdout).toMatch(/The date .+ does not appear in the linked source/);
-      expect(r.stdout).not.toContain('VERIFIED');
+      expect(r.stdout).not.toMatch(/^ +FOUND IN SOURCE/m);
       expect(r.stdout).toContain('HOLD: 0 of 1 linked sentences were found in their source.');
     }
     const r = await run('year.md', sentence('on October 25, 2026'), 'on October 25, 2025');
@@ -283,20 +283,20 @@ describe('local check: calendar dates', () => {
   it('checks a date range as one range', async () => {
     const ok = await run('range-ok.md', sentence('on October 25-27'), 'from October 25\u201327, 2026');
     expect(ok.code, ok.stdout).toBe(0);
-    expect(ok.stdout).toContain('VERIFIED');
+    expect(ok.stdout).toContain('FOUND IN SOURCE');
     const ok2 = await run('range-ok2.md', sentence('from 25 October to 27 October'), 'October 25-27');
     expect(ok2.code, ok2.stdout).toBe(0);
     const wrong = await run('range-bad.md', sentence('on October 25-27'), 'from October 25 to 28, 2026');
     expect(wrong.code).toBe(1);
     expect(wrong.stdout).toContain('The date October 25-27 does not appear in the linked source.');
-    expect(wrong.stdout).not.toContain('VERIFIED');
+    expect(wrong.stdout).not.toMatch(/^ +FOUND IN SOURCE/m);
   });
 
   it('still catches a wrong number in a sentence that also has a date', async () => {
     const r = await run('both.md', `Some 500 people came on October 25, 2026, according to [the organisers](${SUMMIT}).`, 'on 25 October 2026, when 40 people came');
     expect(r.code).toBe(1);
     expect(r.stdout).toContain('500 does not appear in the linked source.');
-    expect(r.stdout).not.toContain('VERIFIED');
+    expect(r.stdout).not.toMatch(/^ +FOUND IN SOURCE/m);
   });
 
   it('keeps a number after a month name as a number: a percentage, a count', async () => {
@@ -313,7 +313,7 @@ describe('local check: calendar dates', () => {
       expect(r.code, r.stdout).toBe(1);
       expect(r.stdout, text).toContain('NOT IN SOURCE');
       expect(r.stdout, text).toContain(expected);
-      expect(r.stdout).not.toContain('VERIFIED');
+      expect(r.stdout).not.toMatch(/^ +FOUND IN SOURCE/m);
     }
     const ok = site({ [SUMMIT]: page('The survey found that 25 percent of the users left the service in May, and 12 percent stayed with the company.') });
     const r = await cli(['check', draft('pct-ok.md', `# Survey\n\nIn May 25 percent of the users left the service, according to [the survey](${SUMMIT}).\n`)], { fetch: ok.fetch, env: {} });
@@ -325,7 +325,7 @@ describe('local check: calendar dates', () => {
     const r = await run('daypct.md', `In May 25 percent of the teams attend the annual summit in Lisbon, according to [the organisers](${SUMMIT}).`, 'on 25 October 2026');
     expect(r.code, r.stdout).toBe(1);
     expect(r.stdout).toContain('25 percent does not appear in the linked source.');
-    expect(r.stdout).not.toContain('VERIFIED');
+    expect(r.stdout).not.toMatch(/^ +FOUND IN SOURCE/m);
   });
 
   it('shows a date with no link as a note that is not a check', async () => {

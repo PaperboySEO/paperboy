@@ -1,6 +1,7 @@
 // Every number in a sentence, as a value with a kind (plain, percent, money), so two spellings of one figure compare equal
 // ("1,500", "1.5K", "1.5 thousand", "fifteen hundred") and two different things never do ("12%" against "12 customers",
 // "$50" against "50 cents"). Used only by the local check. Dates are read by the engine and kept whole.
+import { contentWords } from './words.js';
 import { dateInText, extractDates, parseDateClaim } from '../../../engine/src/lib/quality/dates';
 
 export type NumKind = 'plain' | 'percent' | 'money';
@@ -9,6 +10,8 @@ export interface Num {
   text: string;
   value: number;
   kind: NumKind;
+  /** Content words within four words either side, so a number can be tied to the words it stands next to. */
+  ctx: string[];
 }
 export interface Extracted {
   numbers: Num[];
@@ -68,21 +71,21 @@ export function extractNumbers(sentence: string): Extracted {
     const idx = m.index ?? 0;
     const end = idx + m[0].length;
     const next = masked[end] ?? '';
-    if (/[A-Za-z]/.test(next) && !m[6]) continue; // "3D", "B2B", "5G", "2x": part of a word
+    if (/[A-Za-z]/.test(next) && !m[4]) continue; // "3D", "B2B", "5G", "2x": part of a word
     if (/^\d+(?:st|nd|rd|th)$/i.test(masked.slice(idx, end + 2).trim())) { /* ordinal written with digits: still a number */ }
     const before = masked.slice(Math.max(0, idx - 24), idx);
-    if (!m[6] && !m[1] && LABEL_BEFORE.test(before)) continue; // "Step 3", "Figure 2"
+    if (!m[4] && !m[1] && LABEL_BEFORE.test(before)) continue; // "Step 3", "Figure 2"
     if (/^\s*$/.test(before) && /^\s*[.)]\s/.test(masked.slice(end))) continue; // "3. " list marker
     let value = Number((m[2] as string).replace(/,/g, '') + (m[3] ?? ''));
     if (!Number.isFinite(value)) continue;
-    const unit = m[6] ?? '';
+    const unit = m[4] ?? '';
     const u = unit.toLowerCase();
     if (u.length === 1 && u in SUFFIX) value *= SUFFIX[u] as number;
     else if (u in MULT) value *= MULT[u] as number;
     const isSuffix = /^[kmbt]$/.test(u) || u in MULT;
     const kind = kindOf(m[1]?.trim(), isSuffix ? '' : unit);
     const v = u === '¢' || u.startsWith('cent') ? value / 100 : value;
-    numbers.push({ text: m[0].trim(), value: v, kind });
+    numbers.push({ text: m[0].trim(), value: v, kind, ctx: around(masked, idx, end) });
   }
 
   // Spelled-out numbers: runs of number words joined by spaces, hyphens or "and".
@@ -103,11 +106,17 @@ export function extractNumbers(sentence: string): Extracted {
     if (value !== undefined) {
       const after = masked.slice(last.end, last.end + 16);
       const pct = /^\s?(?:%|percent\b|per cent\b)/i.test(after);
-      numbers.push({ text, value, kind: pct ? 'percent' : 'plain' });
+      numbers.push({ text, value, kind: pct ? 'percent' : 'plain', ctx: around(masked, first.start, last.end) });
     }
     i = j + 1;
   }
   return { numbers, dates: dates.map((d) => d.text) };
+}
+
+function around(s: string, start: number, end: number): string[] {
+  const before = s.slice(Math.max(0, start - 70), start).split(/\s+/).filter(Boolean).slice(-4).join(' ');
+  const after = s.slice(end, end + 70).split(/\s+/).filter(Boolean).slice(0, 4).join(' ');
+  return contentWords(`${before} ${after}`);
 }
 
 const close = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
@@ -120,4 +129,9 @@ export function numberIn(n: Num, pool: Num[]): boolean {
 export function dateIn(date: string, text: string): boolean {
   const parts = parseDateClaim(date);
   return parts ? dateInText(parts, text) : false;
+}
+
+/** The number stands in the passage next to words of the claim, not just somewhere in it. */
+export function numberNear(n: Num, pool: Num[], want: Set<string>): boolean {
+  return pool.some((p) => close(p.value, n.value) && (n.kind === p.kind || (n.kind === 'money' && p.kind === 'plain')) && p.ctx.some((w) => want.has(w)));
 }

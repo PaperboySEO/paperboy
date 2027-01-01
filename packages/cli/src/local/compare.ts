@@ -2,7 +2,8 @@
 // its numbers in the page, and keeps the closest source sentence so a person can compare the two. It does not judge meaning.
 // Anything it cannot settle is CHECK BY HAND, never a pass.
 import { dateInText, parseDateClaim } from '../../../engine/src/lib/quality/dates';
-import { extractNumbers, numberIn, type Num } from './numbers.js';
+import { extractNumbers, numberIn, numberNear, type Num } from './numbers.js';
+import { contentWords } from './words.js';
 
 export type Outcome = 'found' | 'not_in_source' | 'check_by_hand';
 
@@ -14,23 +15,11 @@ export interface Comparison {
   source: string;
 }
 
-const STOP = new Set(
-  ('the and for are but you your with that this from have has had was were will can may its their they them our out all any one two more most than then also into over about when what where while which who how why per each other such only just been being does did doing very ' +
-    'there these those would could should some many much after before during between said says according report reports link also however because since like make made makes use used uses').split(' '),
-);
 const NEGATION = /\b(?:not|never|no|none|nobody|nothing|neither|nor|cannot|without)\b|n[’']t\b/gi;
 const MIN_WORDS = 3;
 const FOUND_SHARE = 0.6;
 const PART_SHARE = 0.35;
 
-const stem = (w: string): string => {
-  const x = w.replace(/^'+|'+$/g, '').replace(/ies$/, 'y').replace(/(?<=[^s])s$/, '');
-  return x.length > 5 ? x.slice(0, 5) : x;
-};
-const NEG_WORD = /^(?:not|never|none|nobody|nothing|neither|nor|cannot|without)$|n['’]t$/;
-export function contentWords(s: string): string[] {
-  return [...new Set((s.toLowerCase().match(/[a-z][a-z'’-]*/g) ?? []).filter((w) => w.length > 3 && !STOP.has(w) && !NEG_WORD.test(w)).map(stem))];
-}
 const negations = (s: string): string[] => (s.toLowerCase().match(NEGATION) ?? []).map((n) => n.replace('’', "'"));
 
 /** Shortens a sentence to about `max` characters around the first place any of the given words appears. */
@@ -95,10 +84,11 @@ export class SourceIndex {
     const windowPool = windowIds.flatMap((i) => this.nums[i] as Num[]);
     const closestRaw = best >= 0 ? (this.sents[best] as string) : undefined;
 
+    const wantSet = new Set(want);
     const not: string[] = [];
     const hand: string[] = [];
     for (const n of numbers) {
-      if (numberIn(n, windowPool)) continue;
+      if (numberNear(n, windowPool, wantSet)) continue;
       if (numberIn(n, this.pool)) hand.push(`The number ${n.text} is on the page, but not next to matching words.`);
       else not.push(`${n.text} does not appear in the linked source.`);
     }
