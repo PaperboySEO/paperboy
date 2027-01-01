@@ -22,6 +22,7 @@ export interface RunOptions {
   stdout?: Sink;
   stderr?: Sink;
   fetch?: FetchFn;
+  resolve?: (host: string) => Promise<string[]>;
   sleep?: (ms: number) => Promise<void>;
   open?: OpenFn;
   confirm?: (question: string) => Promise<boolean>;
@@ -82,6 +83,7 @@ export async function run(argv: string[], opts: RunOptions = {}): Promise<number
         open: opts.open ?? openBrowser,
         confirm: opts.confirm ?? defaultConfirm,
         interactive,
+        resolve: opts.resolve,
       },
       client: (overrides) => makeClient(ctx, overrides),
     };

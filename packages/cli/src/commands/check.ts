@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { Context } from '../context.js';
 import { CliError } from '../errors.js';
 import { pollJob } from '../jobs.js';
+import { localCheck } from '../local/check-local.js';
 
 export interface CheckResult {
   pass: boolean;
@@ -23,7 +24,10 @@ function readText(path: string, what: string): string {
 export async function check(ctx: Context): Promise<number> {
   const { out, flags } = ctx;
   const target = ctx.args[0];
-  if (!target) throw new CliError('usage', 'Usage: paperboy check <url|file.md> [--sources file]');
+  if (!target) throw new CliError('usage', 'Usage: paperboy check <url|file.md> [--sources file] [--banned file] [--local]');
+
+  // No account, no key, no server: run the open rule checks on this machine.
+  if (flags.local || !ctx.settings.apiKey) return localCheck(ctx);
 
   const body: Record<string, unknown> = /^https?:\/\//i.test(target) ? { url: target } : { markdown: readText(target, 'file') };
   if (flags.sources) {

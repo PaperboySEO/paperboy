@@ -18,6 +18,8 @@ export const OPTIONS = {
   topic: { type: 'string' },
   publish: { type: 'boolean' },
   sources: { type: 'string' },
+  banned: { type: 'string' },
+  local: { type: 'boolean' },
   days: { type: 'string' },
   markdown: { type: 'boolean' },
 } as const;

@@ -52,8 +52,10 @@ export function verdictToChecks(verdict: Verdict, markdown: string, opts: MapOpt
       checks.push({ claim, status: "verified", ...(source ? { source } : {}), ...(warn ? { note: warn.problem } : {}) });
       continue;
     }
+    // Several blocking issues can quote the same sentence (a wrong number and a source that does not say it): one line, the first issue.
+    blocks.forEach((i, idx) => { if (quoteMatches(i.quote, s.text)) used.add(idx); });
     used.add(hit);
-    const issue = blocks[hit];
+    const issue = blocks[hit]!;
     let status: ClaimStatus = "held";
     if (issue.check === "citation_mismatch" || (issue.check === "made_up_stats" && issue.sourceUrl)) status = "mismatch";
     else if (issue.check === "unsourced_claims" || issue.check === "made_up_stats") status = "unsupported";

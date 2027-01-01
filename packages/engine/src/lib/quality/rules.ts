@@ -86,7 +86,7 @@ export function ruleChecks(input: QualityInput, list: Sentence[]) {
     if (!citing.length) continue;
     const near = list.filter((s) => citing.some((c) => c.section === s.section)).map((s) => s.text).join(" ");
     if (!/\b(sells?|selling|vendor|makes?|offers?|commercial|affiliate|sponsor|its own product|their product|company that)\b/i.test(near))
-      style.push({ quote: clip(citing[0].text), problem: `${hostOf(src.url)} sells something related, and the article does not say so.`, fix: "Add a short note that this source sells a related product or service.", severity: "block", sourceUrl: src.url });
+      style.push({ quote: clip(citing[0]!.text), problem: `${hostOf(src.url)} sells something related, and the article does not say so.`, fix: "Add a short note that this source sells a related product or service.", severity: "block", sourceUrl: src.url });
   }
 
   const all = `${input.article.title}\n${input.article.bodyMarkdown}\n${(input.article.faq ?? []).map((f) => `${f.q} ${f.a}`).join("\n")}`;
@@ -124,7 +124,7 @@ export function citationItems(input: QualityInput, list: Sentence[]): CitationIt
     if (s.isOpinion) continue;
     const src = [...new Set(s.links)].map((u) => ({ u, src: findSource(u, input.sources) })).filter((x) => x.src && !own.has(hostOf(x.u)));
     if (!src.length || s.text.length < 30) continue;
-    items.push({ id: items.length + 1, sentence: s, url: src[0].u, passages: src.flatMap((x) => bestPassages(s.text, x.src!.text, 3, 700)) });
+    items.push({ id: items.length + 1, sentence: s, url: src[0]!.u, passages: src.flatMap((x) => bestPassages(s.text, x.src!.text, 3, 700)) });
   }
   return items;
 }

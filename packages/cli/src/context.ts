@@ -11,6 +11,8 @@ export interface Deps {
   /** Ask a yes/no question. Only called in interactive terminals. */
   confirm: (question: string) => Promise<boolean>;
   interactive: boolean;
+  /** Resolves a host name to addresses for the keyless check. Injectable for tests. Defaults to the system resolver. */
+  resolve?: ((host: string) => Promise<string[]>) | undefined;
 }
 
 export interface Context {

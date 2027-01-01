@@ -84,7 +84,7 @@ export function sentences(md: string): Sentence[] {
     const line = rawLine.trim();
     if (!line) continue;
     const h = line.match(/^#{1,6}\s+(.*)$/);
-    if (h) { section = h[1].trim(); exampleSection = MADE_UP.test(section); lead = []; continue; }
+    if (h) { section = h[1]!.trim(); exampleSection = MADE_UP.test(section); lead = []; continue; }
     if (/^\|?\s*:?-{3,}/.test(line)) continue; // table separator row
     const body = line.replace(/^([-*+]|\d+\.)\s+/, "").replace(/^>\s?/, "").replace(/^\[[ xX]\]\s+/, "");
     const grouped = /^\|/.test(line) || /^([-*+]|\d+\.)\s+/.test(line);
@@ -97,7 +97,7 @@ export function sentences(md: string): Sentence[] {
       const parts = cell.replace(LINK, (m) => m.replace(/\./g, "\u0000")).split(/(?<=[.!?])\s+(?=[A-Z0-9"(\[])/);
       for (let p of parts) {
         p = p.replace(/\u0000/g, ".");
-        const links = [...p.matchAll(LINK)].map((m) => m[2]);
+        const links = [...p.matchAll(LINK)].map((m) => m[2]!);
         const text = p.replace(LINK, "$1").replace(/[*_`]/g, "").trim();
         if (text.length < 3) continue;
         out.push({
@@ -114,7 +114,7 @@ export function sentences(md: string): Sentence[] {
         });
       }
     }
-    if (!grouped) lead = [...line.matchAll(LINK)].map((m) => m[2]);
+    if (!grouped) lead = [...line.matchAll(LINK)].map((m) => m[2]!);
   }
   return out;
 }
