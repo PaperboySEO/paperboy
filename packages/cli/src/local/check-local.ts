@@ -37,9 +37,9 @@ export interface SourceRead {
 }
 
 const LIMITS_LINES = [
-  'This check runs on your machine with no model and no account. It looks for each linked sentence and its numbers in one',
-  'sentence of the page it links to, and shows you that sentence. It does not judge meaning: a source can share the words',
-  'and still disagree. It reads no grammar: who did what to whom is only checked by the order of the names. Read the two side by side.',
+  'This check runs on your machine with no model and no account. It looks for each linked sentence in one sentence of the page',
+  'it links to, and shows you that sentence. FOUND IN SOURCE needs the same words and the same numbers. A reworded sentence is',
+  'CHECK BY HAND: you compare the two. It says nothing about the meaning or the context around that sentence, or whether the source is right.',
   'It cannot read pages that need JavaScript or a login.',
   `The full check, and the writing: ${FULL_CHECK_URL}`,
 ];
@@ -262,7 +262,7 @@ export async function localCheck(ctx: Context): Promise<number> {
     out.line(pass
       ? `${s.green('NOTHING FLAGGED')}: ${found} of ${cited.length} linked sentences were found in their source.`
       : `${s.red('HOLD')}: ${cited.length === 0 ? 'nothing with a link could be compared.' : `${found} of ${cited.length} linked sentences were found in their source. The rest need a look.`}`);
-    out.line(s.dim('FOUND IN SOURCE means the numbers and words are in one sentence of the source. It does not mean the source says the same thing.'));
+    out.line(s.dim('FOUND IN SOURCE means a sentence on the page says it in the same words and with the same numbers. It does not mean the source is right.'));
     out.line();
     for (const l of LIMITS_LINES) out.line(s.dim(l));
   });

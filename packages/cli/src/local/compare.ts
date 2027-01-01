@@ -70,7 +70,9 @@ export class SourceIndex {
   private readonly byValue = new Map<string, number[]>();
 
   constructor(readonly url: string, text: string) {
-    for (const block of text.split(/\n+/)) {
+    // A note marker stuck to the end of a sentence, such as "8,844 m.(41) On 8 December", is not part of the sentence.
+    const plain = text.replace(/(?<=[\p{L}\p{N}.!?,;"\u201D])\((?:note\s+)?\d{1,3}\)/gu, '');
+    for (const block of plain.split(/\n+/)) {
       for (const part of block.split(/(?<=[.!?])\s+(?=[A-Z0-9"“(])/)) {
         for (let i = 0; i < part.length; i += 700) {
           let piece = part.slice(i, i + 700);

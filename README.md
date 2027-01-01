@@ -20,14 +20,16 @@
 npx @paperboyseo/cli check draft.md
 ```
 
-No account, no key, no server. For each sentence that links to a page, it looks for the sentence and its numbers in one sentence of that page, and shows you that source sentence. It does not judge meaning. With this `draft.md`:
+No account, no key, no server. For each sentence that links to a page, it looks for that sentence in one sentence of the page and shows you both. With this `draft.md`:
 
 ```text
 # Mount Everest facts
 
-Mount Everest is 8,848 m above sea level, according to [Wikipedia](https://en.wikipedia.org/wiki/Mount_Everest).
+In 2010, both sides agreed that the height of Everest is 8,848 m, and Nepal recognises China's claim that the rock height of Everest is 8,844 m, according to [Wikipedia](https://en.wikipedia.org/wiki/Mount_Everest).
 
-The mountain is about 9,100 m tall, says [the same article](https://en.wikipedia.org/wiki/Mount_Everest).
+In 2010, both sides agreed that Everest is 8,848 m high, says [the same article](https://en.wikipedia.org/wiki/Mount_Everest).
+
+In 2010, both sides agreed that the height of Everest is 9,100 m, says [the same article](https://en.wikipedia.org/wiki/Mount_Everest).
 ```
 
 the output looks like this (the exit code is 0 on NOTHING FLAGGED, 1 on HOLD and 2 on an error):
@@ -36,31 +38,35 @@ the output looks like this (the exit code is 0 on NOTHING FLAGGED, 1 on HOLD and
 Paperboy check (local, no model): draft.md
 Read 1 of 1 linked source.
 
-  FOUND IN SOURCE       Mount Everest is 8,848 m above sea level, according to Wikipedia.
-                         source says: "...cause the Earth bulges at the equator.(50) This is despite Chimborazo having a peak of 6,268 m (20,564.3 ft) above sea level versus Mount Everest's 8,848 m (29,028.9 ft)."
+  FOUND IN SOURCE       In 2010, both sides agreed that the height of Everest is 8,848 m, and Nepal recognises China's claim that the rock height of Everest is 8,844 m, according to Wikipedia.
+                         source says: "In 2010, both sides agreed that the height of Everest is 8,848 m, and Nepal recognises China's claim that the rock height of Everest is 8,844 m."
                          source: https://en.wikipedia.org/wiki/Mount_Everest
-  NOT IN SOURCE         The mountain is about 9,100 m tall, says the same article.
-                         source says: "...of base to summit, Denali (also called Mount McKinley) in Alaska is taller than Everest as well.(note 6) Despite its height above sea level of only 6,190 m (20,308 ft),..."
-                         about 9,100 m does not appear in the linked source. The source sentence shares only part of the wording (50 percent of the key words). | source: https://en.wikipedia.org/wiki/Mount_Everest
+  CHECK BY HAND         In 2010, both sides agreed that Everest is 8,848 m high, says the same article.
+                         source says: "In 2010, both sides agreed that the height of Everest is 8,848 m, and Nepal recognises China's claim that the rock height of Everest is 8,844 m."
+                         The source sentence shares only part of the wording (57 percent of the key words). | source: https://en.wikipedia.org/wiki/Mount_Everest
+  NOT IN SOURCE         In 2010, both sides agreed that the height of Everest is 9,100 m, says the same article.
+                         source says: "In 2010, both sides agreed that the height of Everest is 8,848 m, and Nepal recognises China's claim that the rock height of Everest is 8,844 m."
+                         9,100 m does not appear in the linked source. | source: https://en.wikipedia.org/wiki/Mount_Everest
 
-HOLD: 1 of 2 linked sentences were found in their source. The rest need a look.
-FOUND IN SOURCE means the numbers and words are in one sentence of the source. It does not mean the source says the same thing.
+HOLD: 1 of 3 linked sentences were found in their source. The rest need a look.
+FOUND IN SOURCE means a sentence on the page says it in the same words and with the same numbers. It does not mean the source is right.
 
-This check runs on your machine with no model and no account. It looks for each linked sentence and its numbers in one
-sentence of the page it links to, and shows you that sentence. It does not judge meaning: a source can share the words
-and still disagree. It reads no grammar: who did what to whom is only checked by the order of the names. Read the two side by side.
+This check runs on your machine with no model and no account. It looks for each linked sentence in one sentence of the page
+it links to, and shows you that sentence. FOUND IN SOURCE needs the same words and the same numbers. A reworded sentence is
+CHECK BY HAND: you compare the two. It says nothing about the meaning or the context around that sentence, or whether the source is right.
 It cannot read pages that need JavaScript or a login.
 The full check, and the writing: https://paperboyseo.com/?utm_source=cli
 ```
 
-Each linked sentence gets one of: FOUND IN SOURCE, NOT IN SOURCE, CHECK BY HAND, COULD NOT READ SOURCE or NOT CHECKED. A sentence is FOUND IN SOURCE only when its words and all its numbers and dates are in one sentence of the source, and each number has the same value, unit or currency, qualifier (about, more than, up to, at least) and the same word next to it. Anything the check cannot settle is CHECK BY HAND, for example a number that is on the page but next to other words, or two numbers that could have swapped places. A number that is not on the page at all is NOT IN SOURCE. An extra CHECK BY HAND is the price of not calling a wrong number found.
+- FOUND IN SOURCE: a sentence on the linked page says it in the same words and with the same numbers. Only a, an, the, the way a number or unit is written (`1.5 million` or `1,500,000`, `km` or `kilometres`) and "according to ..." may differ.
+- NOT IN SOURCE: a number is nowhere on the page, or the page shares almost no words.
+- CHECK BY HAND: everything in between, so expect it for every reworded sentence. The tool puts your sentence and the closest source sentence side by side, and a person decides.
+- COULD NOT READ SOURCE and NOT CHECKED: the page or the line could not be read.
 
 What it does not do:
 
-- It does not judge meaning. FOUND IN SOURCE means the words and numbers are in one source sentence, not that the source says the same thing. Read the `source says` line.
-- It cannot tell "up to 50" from "at least 50" beyond asking for the same qualifier word, it knows only a short list of opposite words (rose and fell, more and less), and it cannot see a wrong subject.
-- It reads no grammar. It checks that names (capitalised words) come in the same order as in the source sentence, and it knows a short list of opposite verbs (bought and sold, opened and closed). "Google bought Motorola" against "Motorola bought Google" is CHECK BY HAND, but a swap it cannot see (lowercase words such as "the bank" and "the firm") can still be FOUND IN SOURCE.
-- A sentence with several links is FOUND IN SOURCE only when every linked page supports it on its own. If one link does not, it is CHECK BY HAND and the output names that link. If one link cannot be read, it is COULD NOT READ SOURCE.
+- It says nothing about the meaning or the context around that sentence, and nothing about whether the source itself is right.
+- A sentence with several links is FOUND IN SOURCE only when every linked page says it on its own. If one link cannot be read, it is COULD NOT READ SOURCE.
 - It reads links written as `[text](url)`. Reference links and bare URLs are turned into links where possible. Images are not citations, fenced code is skipped, and a line over 5,000 characters is not read.
 - It cannot read pages that need JavaScript or a login, or PDFs. It reads only http and https pages, at most 20 sources per run.
 

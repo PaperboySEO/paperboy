@@ -59,7 +59,7 @@ describe('local check (no account)', () => {
     const f = draft('once.md', `Median first reply time fell to 4 hours in 2026 across the teams surveyed, according to [the report](${POST}).\n`);
     const r = await cli(['check', f], { fetch: s.fetch, env: {} });
     expect(r.stdout.match(/This check runs on your machine/g)).toHaveLength(1);
-    expect(r.stdout).toContain('does not judge meaning');
+    expect(r.stdout).toContain('says nothing about the meaning');
   });
 
   it('marks a number that is not in the linked source as MISMATCH and exits 1', async () => {

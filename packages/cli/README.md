@@ -77,49 +77,58 @@ Starts an article job. `--topic` takes a topic id from `paperboy topics`, or fre
 paperboy check <url|file.md> [--json] [--banned banned.txt] [--hosted [--sources sources.txt]]
 ```
 
-For each sentence that links to a page, `check` looks for the sentence and its numbers in one sentence of the page it links to, and shows you that sentence. It does not judge meaning. It ends in NOTHING FLAGGED or HOLD. Use version 0.1.2 or later: 0.1.0 and 0.1.1 could mark a wrong number as FOUND IN SOURCE (see the changelog).
+For each sentence that links to a page, `check` looks for it in one sentence of that page and shows you both. It ends in NOTHING FLAGGED or HOLD. Use version 0.1.2 or later: 0.1.0 and 0.1.1 could mark a wrong number as FOUND IN SOURCE (see the changelog).
 
 **Local, the default (no account, no key, no server).** It runs on your machine, also when an API key is saved. It fetches the page if you gave a URL, fetches each linked source and compares. Each linked sentence is reported as:
 
-- `FOUND IN SOURCE`: the sentence and all its numbers and dates are in one sentence of the source, and the check found nothing that differs. Under it, `source says: "..."` shows that source sentence so you can compare the two.
-- `NOT IN SOURCE`: a number or a date is not on the page at all, or most of the key words are not in the source sentence.
-- `CHECK BY HAND`: the check could not settle it. Examples: a number is on the page but not next to the same word, two or more numbers could have swapped places, a unit, currency or qualifier differs or is missing on one side, an opposite word such as rose and fell is on one side, only one side has a negation, too few meaningful words to compare, only part of the wording matches, a number written in a form it cannot read safely (such as `1.000` in European style), or several links where some support the sentence and some do not (the output names the link that does not).
+- `FOUND IN SOURCE`: a sentence on the linked page says it in the same words and with the same numbers. Only a, an, the, the way a number or unit is written (`1.5 million` or `1,500,000`, `$5` or `5 dollars`, `km` or `kilometres`) and "according to ..." may differ. Under it, `source says: "..."` shows that source sentence.
+- `NOT IN SOURCE`: a number is nowhere on the page, or the page shares almost no words.
+- `CHECK BY HAND`: everything in between, so expect it for every reworded sentence. The tool puts your sentence and the closest source sentence side by side, says which words only one of them has, and a person decides.
 - `COULD NOT READ SOURCE`: a linked page could not be fetched or has no readable text (404, 500, a PDF, a login page). With several links in one sentence, one unreadable link gives this result even if another link matched.
 - `NOT CHECKED`: the line was longer than 5,000 characters, so it was not read.
 
-How a sentence is compared. The check tries the few source sentences that share the most words and numbers with your sentence, one at a time, and keeps the best result. FOUND IN SOURCE needs one single source sentence that clearly supports it. All numbers and dates of your sentence must be in that same source sentence: a number or a year from the sentence before or after does not count. Each number must have the same value, kind (plain, percent, money, year, decade, quarter), unit or currency (km not miles, $ not euro, per month not per year, percent not percentage points) and qualifier (about, more than, up to, at least, under). Each number must also stand next to the same word as in the source: the word after it, and the word before it when there are several numbers. The same figure written another way is the same number: `1.5 million`, `1,500,000` and `1.5m`, or `$1.2bn` and `$1,200,000,000`, and `seven` and `7`. At least 60 percent of the key words must be in that source sentence. If the link between number and word is not clear, or the order of the pairs differs, the result is CHECK BY HAND. Only list numbering such as "Step 3." at the start of a line is left out.
-
-A sentence with several links is FOUND IN SOURCE only when every linked page supports it on its own. A sentence with a number and no link of its own, in a paragraph whose link stands on another sentence, is printed and checked against that link. NUMBER WITHOUT SOURCE and BANNED CLAIM are reported as before. `NOTHING FLAGGED` needs every linked sentence FOUND IN SOURCE and nothing else blocking; a draft with no links is a HOLD, because nothing was compared.
+A sentence with several links is FOUND IN SOURCE only when every linked page says it on its own. A sentence with a number and no link of its own, in a paragraph whose link stands on another sentence, is checked against that link. `NOTHING FLAGGED` needs every linked sentence FOUND IN SOURCE and nothing else blocking; a draft with no links is a HOLD, because nothing was compared.
 
 What it does not do:
 
-- It does not judge meaning. `FOUND IN SOURCE` means the words and numbers are in one source sentence, not that the source says the same thing. Read the `source says` line yourself.
-- It cannot tell "up to 50" from "at least 50" beyond asking for the same qualifier word, and it knows only a short list of opposite words (rose and fell, more and less, increase and decrease, higher and lower). It cannot see a wrong subject.
-- It reads no grammar. It checks that names (capitalised words) come in the same order as in the source sentence, and it knows a short list of opposite verbs (bought and sold, opened and closed). "Google bought Motorola" against "Motorola bought Google" is CHECK BY HAND, but a swap it cannot see (lowercase words such as "the bank" and "the firm") can still be FOUND IN SOURCE.
+- It says nothing about the meaning or the context around that sentence, and nothing about whether the source itself is right.
 - It cannot read pages that need JavaScript or a login, or PDFs. It reads only http and https pages, at most 20 sources per run.
 - It reads links written as `[text](url)`. Reference links (`[text][1]` with `[1]: url`), `<autolinks>` and bare URLs are turned into links where possible. Images are not citations, fenced code is skipped, and a line over 5,000 characters is not read and is reported as NOT CHECKED.
 
 `--banned` is a text file of claims you never want made, one per line. `--sources` is only used with `--hosted`. `--local` is accepted and does nothing, because local is the default.
 
-Example output (the source sentences are shortened):
+Example output, from a real run on this `draft.md`:
+
+```text
+# Mount Everest facts
+
+In 2010, both sides agreed that the height of Everest is 8,848 m, and Nepal recognises China's claim that the rock height of Everest is 8,844 m, according to [Wikipedia](https://en.wikipedia.org/wiki/Mount_Everest).
+
+In 2010, both sides agreed that Everest is 8,848 m high, says [the same article](https://en.wikipedia.org/wiki/Mount_Everest).
+
+In 2010, both sides agreed that the height of Everest is 9,100 m, says [the same article](https://en.wikipedia.org/wiki/Mount_Everest).
+```
 
 ```text
 Paperboy check (local, no model): draft.md
 Read 1 of 1 linked source.
 
-  FOUND IN SOURCE       Mount Everest is 8,848 m above sea level, according to Wikipedia.
-                         source says: "...cause the Earth bulges at the equator.(50) This is despite Chimborazo having a peak of 6,268 m (20,564.3 ft) above sea level versus Mount Everest's 8,848 m (29,028.9 ft)."
+  FOUND IN SOURCE       In 2010, both sides agreed that the height of Everest is 8,848 m, and Nepal recognises China's claim that the rock height of Everest is 8,844 m, according to Wikipedia.
+                         source says: "In 2010, both sides agreed that the height of Everest is 8,848 m, and Nepal recognises China's claim that the rock height of Everest is 8,844 m."
                          source: https://en.wikipedia.org/wiki/Mount_Everest
-  NOT IN SOURCE         The mountain is about 9,100 m tall, says the same article.
-                         source says: "...of base to summit, Denali (also called Mount McKinley) in Alaska is taller than Everest as well.(note 6) Despite its height above sea level of only 6,190 m (20,308 ft),..."
-                         about 9,100 m does not appear in the linked source. The source sentence shares only part of the wording (50 percent of the key words). | source: https://en.wikipedia.org/wiki/Mount_Everest
+  CHECK BY HAND         In 2010, both sides agreed that Everest is 8,848 m high, says the same article.
+                         source says: "In 2010, both sides agreed that the height of Everest is 8,848 m, and Nepal recognises China's claim that the rock height of Everest is 8,844 m."
+                         The source sentence shares only part of the wording (57 percent of the key words). | source: https://en.wikipedia.org/wiki/Mount_Everest
+  NOT IN SOURCE         In 2010, both sides agreed that the height of Everest is 9,100 m, says the same article.
+                         source says: "In 2010, both sides agreed that the height of Everest is 8,848 m, and Nepal recognises China's claim that the rock height of Everest is 8,844 m."
+                         9,100 m does not appear in the linked source. | source: https://en.wikipedia.org/wiki/Mount_Everest
 
-HOLD: 1 of 2 linked sentences were found in their source. The rest need a look.
-FOUND IN SOURCE means the numbers and words are in one sentence of the source. It does not mean the source says the same thing.
+HOLD: 1 of 3 linked sentences were found in their source. The rest need a look.
+FOUND IN SOURCE means a sentence on the page says it in the same words and with the same numbers. It does not mean the source is right.
 
-This check runs on your machine with no model and no account. It looks for each linked sentence and its numbers in one
-sentence of the page it links to, and shows you that sentence. It does not judge meaning: a source can share the words
-and still disagree. It reads no grammar: who did what to whom is only checked by the order of the names. Read the two side by side.
+This check runs on your machine with no model and no account. It looks for each linked sentence in one sentence of the page
+it links to, and shows you that sentence. FOUND IN SOURCE needs the same words and the same numbers. A reworded sentence is
+CHECK BY HAND: you compare the two. It says nothing about the meaning or the context around that sentence, or whether the source is right.
 It cannot read pages that need JavaScript or a login.
 The full check, and the writing: https://paperboyseo.com/?utm_source=cli
 ```
