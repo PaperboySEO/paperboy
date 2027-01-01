@@ -68,7 +68,7 @@ describe('local check (no account)', () => {
     const r = await cli(['check', f], { fetch: s.fetch, env: {} });
     expect(r.code).toBe(1);
     expect(r.stdout).toContain('NOT IN SOURCE');
-    expect(r.stdout).toContain('47 does not appear in the linked source');
+    expect(r.stdout).toContain('47 hours does not appear in the linked source');
     expect(r.stdout).toContain('HOLD: 0 of 1 linked sentences were found in their source.');
     expect(r.stdout).not.toMatch(/^ +FOUND IN SOURCE/m);
     expect(r.stdout.match(/NOT IN SOURCE/g)).toHaveLength(1);
@@ -315,7 +315,7 @@ describe('local check: calendar dates', () => {
       expect(r.stdout, text).toContain(expected);
       expect(r.stdout).not.toMatch(/^ +FOUND IN SOURCE/m);
     }
-    const ok = site({ [SUMMIT]: page('The survey found that 25 percent of the users left the service in May, and 12 percent stayed with the company.') });
+    const ok = site({ [SUMMIT]: page('In May 25 percent of the users left the service, and 12 percent stayed with the company.') });
     const r = await cli(['check', draft('pct-ok.md', `# Survey\n\nIn May 25 percent of the users left the service, according to [the survey](${SUMMIT}).\n`)], { fetch: ok.fetch, env: {} });
     expect(r.code, r.stdout).toBe(0);
     expect(r.stdout).toContain('FOUND IN SOURCE');

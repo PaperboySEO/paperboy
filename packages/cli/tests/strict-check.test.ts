@@ -64,11 +64,15 @@ describe('M1: every number is checked', () => {
     expect(r.text).toContain('NOTHING FLAGGED: 1 of 1 linked sentences were found in their source.');
   });
 
-  it('ignores list markers, step labels and "one of the"', () => {
-    expect(extractNumbers('Step 3 is to open one of the offices near the river').numbers).toEqual([]);
-    expect(extractNumbers('Figure 2 shows no one else').numbers.map((x) => x.value)).toEqual([]);
-    expect(extractNumbers('It has 12 offices and three teams').numbers.map((x) => x.value)).toEqual([12, 3]);
-    expect(extractNumbers('Only one office opened in 2019').numbers.map((x) => x.value)).toEqual([2019, 1]);
+  it('skips only list numbering at the very start; every other label and "one of the" are read as they are', () => {
+    const vals = (t: string) => extractNumbers(t).numbers.map((x) => x.key);
+    expect(vals('Step 3. Open the offices near the river')).toEqual([]);
+    expect(vals('3. Open the offices near the river')).toEqual([]);
+    expect(vals('Step 3 is to open one of the offices near the river')).toEqual(['label|step|3']);
+    expect(vals('Figure 2 shows no one else')).toEqual(['label|figure|2']);
+    expect(vals('It has 12 offices and three teams')).toEqual(['num||||12', 'num||||3']);
+    expect(vals('Only one office opened in 2019')).toEqual(['num||||1', 'num||||2019']);
+    expect(vals('The app needs version 2 and runs 2x faster on 5G')).toEqual(['label|version|2', 'num|:x|||2', 'tok|5g']);
   });
 });
 
@@ -90,11 +94,11 @@ describe('M3: a number counts only next to matching words', () => {
   it('a number elsewhere on the page is CHECK BY HAND with the exact words', async () => {
     const r = await check(sent('The company has 4,000 employees'), 'The company has 400 employees in total. It also said that 4,000 complaints were filed by customers last year about something else.');
     expect(r.status).toEqual(['check_by_hand']);
-    expect(r.text).toContain('The number 4,000 is on the page, but not next to matching words');
+    expect(r.text).toContain('The number 4,000 is on the page, but not in the same sentence with the same unit and words');
     expect(r.code).toBe(1);
   });
   it('percent must be percent; money must fit', async () => {
-    expect((await check(sent('12% of customers churned last year in the northern region'), 'In the northern region 12 customers churned last year and the firm grew.')).status).toEqual(['not_in_source']);
+    expect((await check(sent('12% of customers churned last year in the northern region'), 'In the northern region 12 customers churned last year and the firm grew.')).status).toEqual(['check_by_hand']);
     expect((await check(sent('Each seat costs $50 per seat for every customer team'), 'Each seat costs 50 cents per seat for every customer team.')).status).not.toContain('found');
     expect((await check(sent('Each seat costs 50 cents per seat for every customer team'), 'Each seat costs $0.50 per seat for every customer team.')).status).toEqual(['found']);
   });

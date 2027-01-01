@@ -8,7 +8,7 @@ import { NO_EDITORIAL, type QualitySource } from '../../../engine/src/lib/qualit
 import type { Context } from '../context.js';
 import { CliError } from '../errors.js';
 import { clean } from './clean.js';
-import { SourceIndex, bestOf, type Comparison } from './compare.js';
+import { SourceIndex, type Comparison } from './compare.js';
 import { MAX_LINE, prepareDraft } from './draft.js';
 import { htmlToMarkdown, htmlToText, pageTitle, wholePageText } from './html.js';
 import { extractNumbers } from './numbers.js';
@@ -35,9 +35,10 @@ export interface SourceRead {
 }
 
 const LIMITS_LINES = [
-  'This check runs on your machine with no model and no account. It looks for each linked sentence and its numbers',
-  'in the page it links to, and shows you the closest source sentence. It does not judge meaning: a source can share',
-  'the words and still disagree, so read the two side by side. It cannot read pages that need JavaScript or a login.',
+  'This check runs on your machine with no model and no account. It looks for each linked sentence and its numbers in one',
+  'sentence of the page it links to, and shows you that sentence. It does not judge meaning: a source can share the words',
+  'and still disagree, and two names swapped in a sentence without numbers are not seen. Read the two side by side.',
+  'It cannot read pages that need JavaScript or a login.',
   `The full check, and the writing: ${FULL_CHECK_URL}`,
 ];
 export const LIMITS_NOTE = LIMITS_LINES.join(' ');
@@ -177,21 +178,28 @@ export async function localCheck(ctx: Context): Promise<number> {
       if (idx) comps.push(idx.compare(s.text));
       else dead.push(u);
     }
-    const first = urls[0] as string;
-    if (!comps.length) {
-      const why = unreadable.get(dead[0] as string) ?? 'could not be read';
-      claims.push({ claim, status: 'could_not_read', source: dead[0] as string, note: `${prefix}${why}` });
+    // An unreadable link among the links is COULD NOT READ SOURCE, even when another link matched.
+    if (dead.length) {
+      const d = dead[0] as string;
+      const why = unreadable.get(d) ?? 'could not be read';
+      const shown = comps.find((c) => c.closest);
+      claims.push({ claim, status: 'could_not_read', source: d, note: `${prefix}${urls.length > 1 ? `Of ${urls.length} linked sources, one could not be read (${clean(d)}): ` : ''}${why}`, ...(shown?.closest ? { closest_source_sentence: shown.closest } : {}) });
       return;
     }
-    const best = bestOf(comps);
-    if (best.outcome !== 'found' && dead.length) {
-      const why = unreadable.get(dead[0] as string) ?? 'could not be read';
-      claims.push({ claim, status: 'could_not_read', source: dead[0] as string, note: `${prefix}One of the linked sources could not be read: ${why}`, ...(best.closest ? { closest_source_sentence: best.closest } : {}) });
+    const failing = comps.filter((c) => c.outcome !== 'found');
+    if (!failing.length) {
+      const first = comps[0] as Comparison;
+      claims.push({ claim, status: 'found', source: first.source, ...(prefix.trim() ? { note: prefix.trim() } : {}), ...(first.closest ? { closest_source_sentence: first.closest } : {}) });
       return;
     }
-    const status: LocalStatus = best.outcome === 'found' ? 'found' : best.outcome;
-    const note = [prefix.trim(), ...best.reasons].filter(Boolean).join(' ');
-    claims.push({ claim, status, source: best.source || first, ...(note ? { note } : {}), ...(best.closest ? { closest_source_sentence: best.closest } : {}) });
+    // Several links: FOUND only when every linked source supports the sentence on its own.
+    const worst = failing.find((c) => c.outcome === 'check_by_hand') ?? (failing[0] as Comparison);
+    const allNot = comps.every((c) => c.outcome === 'not_in_source');
+    const status: LocalStatus = allNot ? 'not_in_source' : 'check_by_hand';
+    const some = comps.length > 1 && failing.length < comps.length;
+    const lead = comps.length > 1 ? (some ? `${comps.length - failing.length} of ${comps.length} linked sources support this sentence, but ${clean(worst.source)} does not. ` : `None of the ${comps.length} linked sources support this sentence. `) : '';
+    const note = [prefix.trim(), lead.trim(), ...worst.reasons].filter(Boolean).join(' ');
+    claims.push({ claim, status, source: worst.source, ...(note ? { note } : {}), ...(worst.closest ? { closest_source_sentence: worst.closest } : {}) });
   };
 
   for (const s of list) {

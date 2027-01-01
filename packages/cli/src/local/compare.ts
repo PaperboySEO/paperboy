@@ -1,16 +1,17 @@
-// The strict local comparison of one sentence with the pages it links. It looks for the sentence's words and every one of
-// its numbers in the page, and keeps the closest source sentence so a person can compare the two. It does not judge meaning.
-// Anything it cannot settle is CHECK BY HAND, never a pass.
+// The strict local comparison of one sentence with the pages it links. FOUND IN SOURCE is given only when it is clearly right:
+// one single source sentence holds every number and date of the sentence, each with the same value, kind, unit or currency and
+// qualifier, each standing next to the same words, in the same order, and the key words agree. Anything the tool cannot settle
+// safely is CHECK BY HAND. It does not judge meaning and does not read grammar.
 import { dateInText, parseDateClaim } from '../../../engine/src/lib/quality/dates';
-import { extractNumbers, numberIn, numberNear, type Num } from './numbers.js';
-import { contentWords } from './words.js';
+import { extractFacts, type Extracted, type Fact } from './numbers.js';
+import { contentWords, directions, names } from './words.js';
 
 export type Outcome = 'found' | 'not_in_source' | 'check_by_hand';
 
 export interface Comparison {
   outcome: Outcome;
   reasons: string[];
-  /** The closest sentence of the source, shortened, or undefined when nothing shares a word. */
+  /** The one source sentence the comparison used, shortened, or undefined when nothing shares a word. */
   closest?: string;
   source: string;
 }
@@ -21,6 +22,7 @@ const FOUND_SHARE = 0.6;
 const PART_SHARE = 0.35;
 
 const negations = (s: string): string[] => (s.toLowerCase().match(NEGATION) ?? []).map((n) => n.replace('’', "'"));
+const fmt = (x: number): string => String(Number(x.toPrecision(12)));
 
 /** Shortens a sentence to about `max` characters around the first place any of the given words appears. */
 export function shorten(text: string, words: string[], max = 170): string {
@@ -36,12 +38,34 @@ export function shorten(text: string, words: string[], max = 170): string {
   return `${start > 0 ? '...' : ''}${t.slice(start, start + max).trim()}${start + max < t.length ? '...' : ''}`;
 }
 
+/** Do the two facts say the same thing (value, kind, unit or currency, period, qualifier)? Dates are looked up in the source date. */
+function sameFact(c: Fact, s: Fact): boolean {
+  if (c.kind === 'date' || s.kind === 'date') {
+    if (c.kind !== s.kind) return false;
+    const parts = parseDateClaim(c.text);
+    return parts ? dateInText(parts, s.text) : c.key === s.key;
+  }
+  return c.key === s.key;
+}
+
+/** Is the claim's fact tied to the same words as the source's? With several numbers, both the word before and the word after must agree. */
+const TIME_KINDS = new Set(['quarter', 'half', 'fy', 'decade', 'month', 'date']);
+function bound(c: Fact, s: Fact, multi: boolean): boolean {
+  if (TIME_KINDS.has(c.kind)) return true; // a quarter, decade or date stands for itself; the order of the numbers ties it
+  if (multi) return c.before === s.before && (c.after === s.after || c.after === null || s.after === null);
+  if (c.after && s.after) return c.after === s.after;
+  return c.before !== null && c.before === s.before;
+}
+
+interface Eval { outcome: Outcome; reasons: string[]; share: number; id: number }
+
 export class SourceIndex {
   readonly sents: string[] = [];
   private readonly post = new Map<string, number[]>();
-  private readonly nums: Num[][] = [];
-  private readonly pool: Num[] = [];
-  private readonly byValue = new Map<number, number[]>();
+  private readonly ext: Extracted[] = [];
+  private readonly values = new Set<string>();
+  private readonly keys = new Set<string>();
+  private readonly byValue = new Map<string, number[]>();
 
   constructor(readonly url: string, text: string) {
     for (const block of text.split(/\n+/)) {
@@ -56,89 +80,104 @@ export class SourceIndex {
             const list = this.post.get(w);
             if (list) list.push(id); else this.post.set(w, [id]);
           }
-          const { numbers } = extractNumbers(piece);
-          this.nums.push(numbers);
-          for (const x of numbers) { this.pool.push(x); const l = this.byValue.get(x.value); if (l) l.push(id); else this.byValue.set(x.value, [id]); }
+          const e = extractFacts(piece.trim());
+          this.ext.push(e);
+          for (const f of e.facts) {
+            this.keys.add(f.key);
+            for (const v of f.vals) {
+              const k = fmt(v);
+              this.values.add(k);
+              const l = this.byValue.get(k);
+              if (l) { if (l.length < 200) l.push(id); } else this.byValue.set(k, [id]);
+            }
+          }
         }
       }
     }
   }
 
-  compare(claim: string): Comparison {
-    const want = contentWords(claim);
-    const { numbers, dates } = extractNumbers(claim);
-    const counts = new Map<number, number>();
-    for (const w of want) for (const id of this.post.get(w) ?? []) counts.set(id, (counts.get(id) ?? 0) + 1);
-    // The closest sentence: most shared words, then the one that also carries the claim's numbers.
-    const cand = new Set<number>([...counts.entries()].sort((x, y) => y[1] - x[1]).slice(0, 6).map((e) => e[0]));
-    for (const n of numbers) for (const id of (this.byValue.get(n.value) ?? []).slice(0, 200)) cand.add(id);
-    let best = -1;
-    let bestScore = -1;
-    for (const id of cand) {
-      const pool = this.nums[id] as Num[];
-      const c = counts.get(id) ?? 0;
-      if (c === 0) continue;
-      const score = c + numbers.filter((n) => numberIn(n, pool)).length * 1.5;
-      if (score > bestScore) { bestScore = score; best = id; }
-    }
-    const lo = Math.max(0, best - 1);
-    const hi = Math.min(this.sents.length - 1, best + 1);
-    const windowIds = best < 0 ? [] : Array.from({ length: hi - lo + 1 }, (_, k) => lo + k);
-    const windowText = windowIds.map((i) => this.sents[i]).join(' ');
-    const windowPool = windowIds.flatMap((i) => this.nums[i] as Num[]);
-    // Show the window sentence that carries a number of the claim when the closest-by-words one does not.
-    const shown = best < 0 ? -1 : numbers.length && !numbers.some((n) => numberIn(n, this.nums[best] as Num[]))
-      ? (windowIds.find((i) => numbers.some((n) => numberIn(n, this.nums[i] as Num[]))) ?? best)
-      : best;
-    const closestRaw = shown >= 0 ? (this.sents[shown] as string) : undefined;
+  /** Is this claim fact anywhere on the page, in any sentence (by value, or by date)? */
+  private onPage(c: Fact): boolean {
+    if (c.kind === 'date') { const p = parseDateClaim(c.text); return p ? this.sents.some((s) => dateInText(p, s)) : this.keys.has(c.key); }
+    if (this.keys.has(c.key)) return true;
+    return c.vals.length > 0 && c.vals.every((v) => this.values.has(fmt(v)));
+  }
 
-    const wantSet = new Set(want);
+  private evaluate(claim: string, cx: Extracted, want: string[], id: number): Eval {
+    const text = this.sents[id] as string;
+    const sx = this.ext[id] as Extracted;
     const not: string[] = [];
     const hand: string[] = [];
-    for (const n of numbers) {
-      if (numberNear(n, windowPool, wantSet)) continue;
-      if (numberIn(n, this.pool)) hand.push(`The number ${n.text} is on the page, but not next to matching words.`);
-      else not.push(`${n.text} does not appear in the linked source.`);
+    const multi = cx.facts.length >= 2 || sx.facts.length >= 2;
+    let last = -1;
+    const taken = new Set<number>();
+    for (const c of cx.facts) {
+      const same = sx.facts.map((f, i) => [f, i] as const).filter(([f]) => sameFact(c, f));
+      const tied = same.filter(([f]) => bound(c, f, multi));
+      if (tied.length === 1) {
+        const at = (tied[0] as readonly [Fact, number])[1];
+        if (taken.has(at)) hand.push(`The number ${c.text} and another number of the sentence match the same place in the source.`);
+        else if (at < last) hand.push(`The numbers are in a different order in the source sentence (${c.text}).`);
+        taken.add(at); last = Math.max(last, at);
+      } else if (tied.length > 1) hand.push(`The number ${c.text} could match more than one place in the source sentence.`);
+      else if (same.length) hand.push(`The number ${c.text} is in the source sentence, but next to different words.`);
+      else if (this.onPage(c)) hand.push(`The ${c.kind === 'date' ? 'date' : 'number'} ${c.text} is on the page, but not in the same sentence with the same unit and words.`);
+      else if (c.soft) hand.push(`The number ${c.text} is not on the page in that form.`);
+      else not.push(c.kind === 'date' ? `The date ${c.text} does not appear in the linked source.` : `${c.text} does not appear in the linked source.`);
     }
-    for (const d of dates) {
-      const parts = parseDateClaim(d);
-      if (parts && dateInText(parts, windowText)) continue;
-      if (parts && this.sents.some((s) => dateInText(parts, s))) hand.push(`The date ${d} is on the page, but not next to matching words.`);
-      else not.push(`The date ${d} does not appear in the linked source.`);
+    if (cx.facts.length) {
+      for (const f of cx.flags) hand.push(`The sentence has a number that can be read two ways: ${f}.`);
+      for (const f of sx.flags) hand.push(`The source sentence has a number that can be read two ways: ${f}.`);
+      if (cx.periods !== sx.periods && cx.facts.some((f) => f.kind !== 'date')) hand.push(`The sentence says "${cx.periods || 'no period'}" and the source sentence says "${sx.periods || 'no period'}" (per month is not per year).`);
     }
-
-    let share = 0;
-    if (want.length) {
-      const have = new Set(contentWords(windowText));
-      share = want.filter((w) => have.has(w)).length / want.length;
-    }
+    // The words between the facts: the same key words in the same single source sentence.
+    const wantRest = contentWords(cx.rest);
+    const haveRest = new Set(contentWords(sx.rest));
+    const share = wantRest.length ? wantRest.filter((w) => haveRest.has(w)).length / wantRest.length : 1;
     if (want.length < MIN_WORDS) hand.push(`Too few meaningful words to compare (${want.length}), so the words were not compared.`);
-    else if (share < PART_SHARE) not.push(`The source does not share the key words of this sentence (${Math.round(share * 100)} percent).`);
-    else if (share < FOUND_SHARE) hand.push(`The source shares only part of the wording (${Math.round(share * 100)} percent of the key words).`);
+    else if (share < PART_SHARE) not.push(`The source sentence does not share the key words of this sentence (${Math.round(share * 100)} percent).`);
+    else if (share < FOUND_SHARE) hand.push(`The source sentence shares only part of the wording (${Math.round(share * 100)} percent of the key words).`);
+    // Negation, direction and names.
+    const a = negations(claim).sort().join(',');
+    const b = negations(text).sort().join(',');
+    if ((a === '') !== (b === '')) hand.push(a ? `The sentence says "${negations(claim)[0]}" and the source sentence has no negation.` : `The source sentence says "${negations(text)[0]}" and the sentence has no negation.`);
+    const dc = directions(cx.rest);
+    const ds = directions(sx.rest);
+    if (dc.up.length && !dc.down.length && ds.down.length && !ds.up.length) hand.push(`The sentence says "${dc.up[0]}" and the source sentence says "${ds.down[0]}".`);
+    else if (dc.down.length && !dc.up.length && ds.up.length && !ds.down.length) hand.push(`The sentence says "${dc.down[0]}" and the source sentence says "${ds.up[0]}".`);
+    const nc = names(claim);
+    const ns = names(text);
+    const common = [...new Set(nc)].filter((n) => ns.includes(n));
+    const inSource = common.slice().sort((x, y) => ns.indexOf(x) - ns.indexOf(y));
+    if (common.length >= 2 && common.some((n, i) => n !== inSource[i])) hand.push(`The names ${common.join(' and ')} come in a different order in the source sentence.`);
+    return { outcome: not.length ? 'not_in_source' : hand.length ? 'check_by_hand' : 'found', reasons: [...not, ...hand], share, id };
+  }
 
-    if (closestRaw !== undefined) {
-      const a = negations(claim).sort().join(',');
-      const b = negations(closestRaw).sort().join(',');
-      if ((a === '') !== (b === '')) {
-        hand.push(a ? `The sentence says "${negations(claim)[0]}" and the closest source sentence has no negation.` : `The closest source sentence says "${negations(closestRaw)[0]}" and the sentence has no negation.`);
-      }
-    } else if (negations(claim).length) {
-      hand.push('The sentence has a negation and no source sentence was close enough to compare.');
+  compare(claim: string): Comparison {
+    const want = contentWords(claim);
+    const cx = extractFacts(claim);
+    const counts = new Map<number, number>();
+    for (const w of want) for (const id of this.post.get(w) ?? []) counts.set(id, (counts.get(id) ?? 0) + 1);
+    const cand = new Set<number>([...counts.entries()].sort((x, y) => y[1] - x[1]).slice(0, 8).map((e) => e[0]));
+    for (const f of cx.facts) for (const v of f.vals.slice(0, 1)) for (const id of (this.byValue.get(fmt(v)) ?? []).slice(0, 60)) if (counts.has(id)) cand.add(id);
+    const rank: Record<Outcome, number> = { found: 0, check_by_hand: 1, not_in_source: 2 };
+    let best: Eval | undefined;
+    for (const id of cand) {
+      if ((counts.get(id) ?? 0) === 0) continue;
+      const e = this.evaluate(claim, cx, want, id);
+      if (!best || rank[e.outcome] < rank[best.outcome] || (rank[e.outcome] === rank[best.outcome] && (e.reasons.length < best.reasons.length || (e.reasons.length === best.reasons.length && e.share > best.share)))) best = e;
     }
-
-    const outcome: Outcome = not.length ? 'not_in_source' : hand.length ? 'check_by_hand' : 'found';
+    if (!best) {
+      // No source sentence shares a word with this sentence.
+      const not = cx.facts.filter((f) => !f.soft && !this.onPage(f)).map((f) => (f.kind === 'date' ? `The date ${f.text} does not appear in the linked source.` : `${f.text} does not appear in the linked source.`));
+      return { outcome: 'not_in_source', reasons: [...not, 'The source does not share the key words of this sentence (0 percent).'], source: this.url };
+    }
+    const closestRaw = this.sents[best.id] as string;
     return {
-      outcome,
-      reasons: [...not, ...hand],
-      ...(closestRaw !== undefined && share > 0 ? { closest: shorten(closestRaw, [...numbers.map((n) => n.text), ...want]) } : {}),
+      outcome: best.outcome,
+      reasons: best.reasons,
+      ...(best.share > 0 ? { closest: shorten(closestRaw, [...cx.facts.map((f) => f.text), ...want]) } : {}),
       source: this.url,
     };
   }
-}
-
-const RANK: Record<Outcome, number> = { found: 0, check_by_hand: 1, not_in_source: 2 };
-
-/** The best comparison over several sources: the one that found the sentence, else the closest. */
-export function bestOf(list: Comparison[]): Comparison {
-  return list.reduce((a, b) => (RANK[b.outcome] < RANK[a.outcome] || (RANK[b.outcome] === RANK[a.outcome] && b.reasons.length < a.reasons.length) ? b : a));
 }
