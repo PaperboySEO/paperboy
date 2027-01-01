@@ -54,17 +54,17 @@ const NOT_NAME = new Set(('in on at by of to as if it is so we he she they you t
 
 // ---- qualifiers ----
 const QUAL_BEFORE: [RegExp, string][] = [
-  [/(?:^|[\s(])(?:just\s+|well\s+)?(?:over|above|more\s+than|greater\s+than|exceeding|in\s+excess\s+of|upwards?\s+of|north\s+of)\s*$/i, 'over'],
   [/(?:^|[\s(])(?:at\s+least|a\s+minimum\s+of|minimum\s+of|min\.?|no\s+less\s+than|no\s+fewer\s+than|not\s+less\s+than|not\s+fewer\s+than)\s*$/i, 'atleast'],
-  [/(?:^|[\s(])(?:just\s+|well\s+)?(?:under|below|less\s+than|fewer\s+than|lower\s+than)\s*$/i, 'under'],
+  [/(?:^|[\s(])(?:>=|\u2265)\s*$/, 'atleast'],
   [/(?:^|[\s(])(?:up\s+to|at\s+most|a\s+maximum\s+of|maximum\s+of|max\.?|no\s+more\s+than|not\s+more\s+than|as\s+many\s+as|as\s+much\s+as)\s*$/i, 'atmost'],
+  [/(?:^|[\s(])(?:<=|\u2264)\s*$/, 'atmost'],
+  [/(?:^|[\s(])(?:just\s+|well\s+)?(?:over|above|more\s+than|greater\s+than|exceeding|in\s+excess\s+of|upwards?\s+of|north\s+of)\s*$/i, 'over'],
+  [/(?:^|[\s(])>\s*$/, 'over'],
+  [/(?:^|[\s(])(?:just\s+|well\s+)?(?:under|below|less\s+than|fewer\s+than|lower\s+than)\s*$/i, 'under'],
+  [/(?:^|[\s(])<\s*$/, 'under'],
   [/(?:^|[\s(])(?:about|around|approximately|approx\.?|roughly|circa|c\.|some|~|\u2248)\s*$/i, 'approx'],
   [/(?:^|[\s(])(?:nearly|almost)\s*$/i, 'nearly'],
   [/(?:^|[\s(])(?:exactly|precisely)\s*$/i, 'exact'],
-  [/(?:^|[\s(])(?:>=|\u2265)\s*$/, 'atleast'],
-  [/(?:^|[\s(])(?:<=|\u2264)\s*$/, 'atmost'],
-  [/(?:^|[\s(])>\s*$/, 'over'],
-  [/(?:^|[\s(])<\s*$/, 'under'],
 ];
 const QUAL_AFTER = /^(?:\s*or\s+(more|over|higher|greater|fewer|less|lower|so)\b|\s+and\s+(up|over|above|under|below)\b|\s*plus\b|\s?\+(?![\d\w]))/i;
 const qualAfterClass = (w: string): string => (/more|over|higher|greater|up|above|plus|\+/.test(w) ? 'atleast' : w === 'so' ? 'approx' : 'atmost');
@@ -272,7 +272,14 @@ export function extractFacts(sentence: string): Extracted {
     const g = m.groups as Record<string, string | undefined>;
     let start = m.index;
     let end = start + m[0].length;
-    if (/[.,]\d/.test(work.slice(end, end + 2))) continue; // part of a longer written number we do not read
+    if (/[.,]\d/.test(work.slice(end, end + 2))) {
+      // Part of a longer written number we do not read (12,34,567 or 1.234,56): kept whole, and CHECK BY HAND.
+      const run = /\d[\d.,]*\d/y; run.lastIndex = start;
+      const whole = run.exec(work)?.[0] ?? m[0];
+      flags.push(`${whole} can be read more than one way`);
+      numeric.push(mk(start, start + whole.length, 'amb', `amb|${whole}`, whole.split(/[.,]/).map(Number).filter(Number.isFinite), true, { amb: true }));
+      continue;
+    }
     let value = Number((g.num as string).replace(/,/g, '') + (g.dec ?? ''));
     if (!Number.isFinite(value)) continue;
     let neg = !!g.sign;
