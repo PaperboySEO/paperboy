@@ -123,7 +123,8 @@ function describeError(err: unknown): string {
   if (cause) return cause.message;
   const name = err instanceof Error ? err.name : '';
   if (name === 'TimeoutError' || name === 'AbortError') return 'timed out after 15 s';
-  const code = err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+  const codeOf = (e: unknown): string => (e && typeof e === 'object' && 'code' in e ? String((e as { code: unknown }).code) : '');
+  const code = codeOf(err) || codeOf(err instanceof Error ? err.cause : undefined);
   if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return 'could not find that host name';
   if (code) return `could not connect (${code})`;
   return 'could not connect';
