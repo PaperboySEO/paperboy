@@ -44,7 +44,7 @@ const MULT: Record<string, number> = { thousand: 1e3, million: 1e6, billion: 1e9
 const WORD_NUM = new RegExp(`\\b(?:${[...Object.keys(SMALL), 'hundred', ...Object.keys(MULT)].join('|')})\\b`, 'gi');
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-const ORD_WORDS: Record<string, number> = { third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10 };
+const ORD_WORDS: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10 };
 const FRACTION_DEN: Record<string, number> = { half: 2, halves: 2, third: 3, thirds: 3, quarter: 4, quarters: 4, fourth: 4, fourths: 4, fifth: 5, fifths: 5, sixth: 6, sixths: 6, seventh: 7, sevenths: 7, eighth: 8, eighths: 8, ninth: 9, ninths: 9, tenth: 10, tenths: 10 };
 const MULT_WORDS: Record<string, number> = { double: 2, doubled: 2, doubles: 2, doubling: 2, twice: 2, triple: 3, tripled: 3, triples: 3, tripling: 3, treble: 3, trebled: 3, quadruple: 4, quadrupled: 4, halved: 0.5 };
 
@@ -370,7 +370,7 @@ export function extractFacts(sentence: string): Extracted {
     i = j + 1;
   }
   // Ordinal words (third to tenth) and months, as soft facts.
-  for (const m of work.matchAll(/\b(third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b/gi)) add(mk(m.index, m.index + m[0].length, 'ord', `ord||${ORD_WORDS[m[1]!.toLowerCase()]}`, [ORD_WORDS[m[1]!.toLowerCase()] as number], true));
+  for (const m of work.matchAll(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b/gi)) add(mk(m.index, m.index + m[0].length, 'ord', `ord||${ORD_WORDS[m[1]!.toLowerCase()]}`, [ORD_WORDS[m[1]!.toLowerCase()] as number], true));
   for (const m of work.matchAll(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/g)) add(mk(m.index, m.index + m[0].length, 'month', `month||${MONTHS.indexOf(m[1]!.toLowerCase())}`, [], true));
 
   // 11. Ranges (5 to 10, 2019-2021, between 5 and 10) and ratios (5 of 20).

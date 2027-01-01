@@ -34,12 +34,13 @@ export function directions(text: string): { up: string[]; down: string[] } {
 }
 
 /** Capitalised words that are not the first word: names. Used only to see two names in a different order. */
+const OPENERS = new Set(('today overall currently however meanwhile recently later earlier still already now then also first second third last next many several some most more less early late since during until after before between through about around nearly almost roughly exactly only just january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday').split(' '));
 export function names(text: string): string[] {
   const out: string[] = [];
   const re = /[A-Z][A-Za-z]{2,}/g;
   for (const m of text.matchAll(re)) {
     const w = m[0].toLowerCase();
-    if (STOP.has(w)) continue;
+    if (STOP.has(w) || OPENERS.has(w)) continue;
     out.push(w);
   }
   return out;

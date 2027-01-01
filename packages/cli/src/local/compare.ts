@@ -49,11 +49,11 @@ function sameFact(c: Fact, s: Fact): boolean {
 }
 
 /** Is the claim's fact tied to the same words as the source's? With several numbers, both the word before and the word after must agree. */
-const TIME_KINDS = new Set(['quarter', 'half', 'fy', 'decade', 'month', 'date']);
+const TIME_KINDS = new Set(['quarter', 'half', 'fy', 'decade', 'month', 'date', 'ord']);
 function bound(c: Fact, s: Fact, multi: boolean): boolean {
   if (TIME_KINDS.has(c.kind)) return true; // a quarter, decade or date stands for itself; the order of the numbers ties it
   if (multi) return c.before === s.before && (c.after === s.after || c.after === null || s.after === null);
-  if (c.after && s.after) return c.after === s.after;
+  if (c.after !== null && c.after === s.after) return true;
   return c.before !== null && c.before === s.before;
 }
 
@@ -134,7 +134,8 @@ export class SourceIndex {
     const wantRest = contentWords(cx.rest);
     const haveRest = new Set(contentWords(sx.rest));
     const share = wantRest.length ? wantRest.filter((w) => haveRest.has(w)).length / wantRest.length : 1;
-    if (want.length < MIN_WORDS) hand.push(`Too few meaningful words to compare (${want.length}), so the words were not compared.`);
+    const minWords = cx.facts.some((f) => !TIME_KINDS.has(f.kind)) ? MIN_WORDS - 1 : MIN_WORDS;
+    if (want.length < minWords) hand.push(`Too few meaningful words to compare (${want.length}), so the words were not compared.`);
     else if (share < PART_SHARE) not.push(`The source sentence does not share the key words of this sentence (${Math.round(share * 100)} percent).`);
     else if (share < FOUND_SHARE) hand.push(`The source sentence shares only part of the wording (${Math.round(share * 100)} percent of the key words).`);
     // Negation, direction and names.
@@ -145,8 +146,11 @@ export class SourceIndex {
     const ds = directions(sx.rest);
     if (dc.up.length && !dc.down.length && ds.down.length && !ds.up.length) hand.push(`The sentence says "${dc.up[0]}" and the source sentence says "${ds.down[0]}".`);
     else if (dc.down.length && !dc.up.length && ds.up.length && !ds.down.length) hand.push(`The sentence says "${dc.down[0]}" and the source sentence says "${ds.up[0]}".`);
-    const nc = names(claim);
-    const ns = names(text);
+    const nc = names(cx.rest);
+    const ns = names(sx.rest);
+    // A name of the sentence that the source sentence does not have at all (Texas against Ohio) is CHECK BY HAND.
+    const lowerText = text.toLowerCase();
+    for (const n of new Set(nc)) if (!lowerText.includes(n)) { hand.push(`The name ${n} is not in the source sentence.`); break; }
     // The names of the sentence, in order, must be found in the source sentence in that order (names only in one of them are ignored).
     const common = [...new Set(nc)].filter((n) => ns.includes(n));
     let at = 0;

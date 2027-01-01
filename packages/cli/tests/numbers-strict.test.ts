@@ -81,6 +81,8 @@ const NOT_FOUND: [string, string, string][] = [
   ['number word', 'The firm opened seven offices across the region', 'The firm opened eight offices across the region'],
   ['phone number', 'Call the office at 555-123-4567 for the region', 'Call the office at 555-123-4568 for the region'],
   ['24/7', 'The help desk runs 24/7 across the whole region', 'The help desk runs 9/5 across the whole region'],
+  ['wrong name', 'Sales in Texas rose 5% across the whole region', 'Sales in Ohio rose 5% across the whole region'],
+  ['first for second', 'Python was second released in 1991 by Guido van Rossum', 'Python was first released in 1991 by Guido van Rossum'],
   ['names swapped (numbers present)', 'Google bought Motorola in 2011 for the region', 'Motorola bought Google in 2011 for the region'],
   ['names swapped (no numbers)', 'Google bought Motorola in the region', 'Motorola bought Google in the region'],
   ['bought vs sold', 'Google bought Motorola in the region', 'Google sold Motorola in the region'],
@@ -253,5 +255,60 @@ describe('fuzz: a changed draft is never FOUND', () => {
   it('and the unchanged sentences are FOUND, so the test can fail', () => {
     const lost = FUZZ_SOURCES.filter((s) => outcome(s, s) !== 'found');
     expect(lost).toEqual([]);
+  });
+});
+
+/** Rewordings of one-number sentences, as a person would write them. Most are FOUND; the rest must be CHECK BY HAND, never wrongly FOUND. */
+const REWORDED: [string, string][] = [
+  ['The company hired 12 staff last year', 'Last year the company hired 12 staff and opened two new offices in Ohio.'],
+  ['Revenue grew 45% last year across the region', 'Revenue across the region grew 45 percent last year, the report said.'],
+  ['The plan costs $50 a month for each team', 'The plan costs $50 per month for each team in the region.'],
+  ['Python first appeared in 1991', 'Python was first released in 1991 by Guido van Rossum at a research institute.'],
+  ['The firm employs 3,000 people in Ohio', 'The firm employs 3,000 people in Ohio, Texas and Nevada.'],
+  ['The bridge is five kilometres long', 'The bridge is 5 km long and crosses the river near the old port.'],
+  ['The company was founded in 1998', 'The company was founded in Seattle in 1998 by two friends from college.'],
+  ['The survey covered 2,400 adults across Germany', 'The survey covered 2,400 adults across Germany and France last spring.'],
+  ['Unemployment fell to 4.1% in the region', 'In the region, unemployment fell to 4.1% last month according to the bureau.'],
+  ['The store sells 3,000 items online', 'The store sells more than 3,000 items online every day.'],
+  ['About 500 people work at the plant in Austin', 'The plant in Austin employs about 500 people and runs three shifts.'],
+  ['The new model weighs 1.2 kg', 'The new model weighs 1.2 kg and comes in three colours across the range.'],
+  ['The city has 40 parks', 'The city has 40 parks and 12 libraries spread across its neighbourhoods.'],
+  ['The company opened 7 stores in Ohio', 'The company hired staff and opened 7 stores in Ohio last year.'],
+  ['Sales rose 12% in the third quarter', 'Sales rose 12% in the third quarter, driven by demand in the region.'],
+  ['The project cost $4.5 million', 'The project cost $4.5 million and took three years to finish in the valley.'],
+  ['The tower is 300 meters tall', 'The tower is 300 metres tall, making it the tallest building in the city.'],
+  ['Her book has sold 2 million copies', 'Her book has sold 2 million copies since it came out in the region.'],
+  ['The school has 1,500 students', 'The school has 1,500 students and 90 teachers on its campus in Leeds.'],
+  ['The fund returned 8% in 2021', 'The fund returned 8% in 2021 after a weak start to the year for investors.'],
+];
+describe('reworded one-number sentences', () => {
+  it('most are FOUND (the rest are CHECK BY HAND, none is NOT IN SOURCE)', () => {
+    const out = REWORDED.map(([c, s]) => outcome(c, s));
+    expect(out.filter((o) => o === 'found').length).toBeGreaterThanOrEqual(15);
+    expect(out.filter((o) => o === 'not_in_source')).toEqual([]);
+  });
+});
+
+describe('fuzz on the honest sentences too', () => {
+  const NUMS = /\d[\d,]*(?:\.\d+)?/g;
+  const WORDS: [RegExp, string][] = [[/\$/, '€'], [/ percent/, ' percentage points'], [/%/, ' percent points'], [/ km/, ' miles'], [/ m /, ' km '], [/ kg/, ' lb'], [/ hours/, ' days'], [/ g /, ' kg '], [/ GB/, ' MB'], [/ MB/, ' GB'], [/ m high/, ' ft high'], [/ °C/, ' °F'], [/about /, 'over '], [/ million/, ' billion'], [/ billion/, ' million'], [/\bfirst\b/, 'second'], [/rose/, 'fell'], [/ in /, ' not in ']];
+  it('no changed number, unit or currency is FOUND', () => {
+    const bad: string[] = [];
+    let n = 0;
+    for (const [, s] of [...USEFUL, ...REWORDED.map(([c, src]) => [c, src] as [string, string])]) {
+      const nums = [...s.matchAll(NUMS)];
+      const drafts: string[] = [];
+      for (let i = 0; i < nums.length; i++) {
+        const m = nums[i] as RegExpMatchArray;
+        const v = Number(m[0].replace(/,/g, ''));
+        for (const r of [v + 1, v * 10, v + 2, v * 2, Math.max(0, v - 1)]) drafts.push(s.slice(0, m.index) + String(r) + s.slice((m.index as number) + m[0].length));
+        for (let j = i + 1; j < nums.length; j++) { const b = nums[j] as RegExpMatchArray; drafts.push(s.slice(0, m.index) + b[0] + s.slice((m.index as number) + m[0].length, b.index) + m[0] + s.slice((b.index as number) + b[0].length)); }
+      }
+      for (const [re, rep] of WORDS) if (re.test(s)) drafts.push(s.replace(re, rep));
+      const idx = new SourceIndex('https://src.example.org/a', s);
+      for (const d of drafts) { if (d === s) continue; n++; if (idx.compare(d).outcome === 'found') bad.push(`${d}  <=  ${s}`); }
+    }
+    expect(n).toBeGreaterThan(300);
+    expect(bad).toEqual([]);
   });
 });
