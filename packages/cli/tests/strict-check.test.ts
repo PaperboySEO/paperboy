@@ -177,3 +177,49 @@ describe('stalls', () => {
     expect(Date.now() - t).toBeLessThan(2000);
   });
 });
+
+describe('several links in one sentence', () => {
+  const A = 'https://a.example.org/a';
+  const B = 'https://b.example.org/b';
+  const sentence2 = `The company hired 12 staff across the northern region last year, see [the report](${A}) and [the survey](${B}).\n`;
+  const rightText = 'The company hired 12 staff across the northern region last year and opened more sites.';
+  const wrongText = 'The company hired 7 staff across the northern region last year and opened more sites.';
+
+  it('FOUND only when every link supports the sentence on its own', async () => {
+    const r = await check(sentence2, { [A]: page(rightText), [B]: page(rightText) });
+    expect(r.status).toEqual(['found']);
+    expect(r.code).toBe(0);
+  });
+  it('one link that does and one that does not: CHECK BY HAND, naming the one that does not', async () => {
+    for (const [a, b] of [[rightText, wrongText], [wrongText, rightText]] as const) {
+      const r = await check(sentence2, { [A]: page(a), [B]: page(b) });
+      expect(r.status).toEqual(['check_by_hand']);
+      expect(r.code).toBe(1);
+      expect(r.text).toContain(`1 of 2 linked sources support this sentence, but ${a === wrongText ? A : B} does not.`);
+    }
+  });
+  it('an unreadable link among them is COULD NOT READ SOURCE, also when another matched', async () => {
+    const r = await check(sentence2, { [A]: page(rightText), [B]: { status: 500, body: 'no' } });
+    expect(r.status).toEqual(['could_not_read']);
+    expect(r.text).toContain('COULD NOT READ SOURCE');
+    expect(r.text).toContain(B);
+    expect(r.code).toBe(1);
+  });
+  it('none of the links supports it: NOT IN SOURCE when the number is on no page', async () => {
+    const r = await check(sentence2, { [A]: page(wrongText), [B]: page(wrongText) });
+    expect(r.status).toEqual(['not_in_source']);
+  });
+});
+
+describe('what the output says', () => {
+  it('shows the one source sentence it compared, and the honest footer', async () => {
+    const r = await check(sent('The company hired 12 staff across the northern region last year'), 'The company hired 12 staff across the northern region last year and opened more sites. Something else is said here about another matter entirely.');
+    expect(r.text).toMatch(/source says: "The company hired 12 staff across the northern region last year and opened more sites\./);
+    expect(r.text).toContain('two names swapped in a sentence without numbers are not seen');
+    expect(r.text).not.toMatch(/VERIFIED|MISMATCH/);
+  });
+  it('swapped names without numbers are not seen unless the order of the names differs (and it says so)', async () => {
+    const r = await check(sent('Google bought Motorola in the region'), 'Motorola bought Google in the region last year.');
+    expect(r.status).not.toContain('found');
+  });
+});
